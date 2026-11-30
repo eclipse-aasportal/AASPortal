@@ -44,7 +44,7 @@ export class PackagesController extends Controller {
      * @param file The AASX package file.
      */
     @Post('{endpoint}/packages')
-    @Security('oauth2', ['editor', 'admin'])
+    @Security('oauth2', ['user', 'admin'])
     @OperationId('insertPackages')
     public async insertPackages(
         @Path() endpoint: string,
@@ -61,7 +61,7 @@ export class PackagesController extends Controller {
      * @param id The AAS identifier (Base64-URL encoded).
      */
     @Delete('{endpoint}/packages/{id}')
-    @Security('oauth2', ['editor', 'admin'])
+    @Security('oauth2', ['user', 'admin'])
     @OperationId('deletePackage')
     public async deletePackage(
         @Path() endpoint: string,

@@ -109,14 +109,12 @@ export abstract class IdentityProviderClient {
                     if (!expires_at || expires_at < Date.now()) {
                         const payload = await this.verifyAccessToken(access_token);
                         const userId = String(payload.email);
-                        let endpoints = req.session.endpoints;
                         if (payload.exp) {
                             req.session.expires_at = payload.exp * 1000;
                         }
 
-                        if (!endpoints) {
-                            endpoints = await this.userRights.getEndpoints(userId);
-                            req.session.endpoints = endpoints;
+                        if (!req.session.endpoints) {
+                            req.session.endpoints = await this.userRights.getEndpoints(userId);
                         }
                     }
 

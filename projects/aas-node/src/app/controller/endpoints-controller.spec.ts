@@ -13,7 +13,7 @@ import { describe, beforeEach, it, expect, Mocked, vi, afterEach } from 'vitest'
 import express, { Express, json, urlencoded } from 'express';
 import request from 'supertest';
 import multer from 'multer';
-import { AASEndpoint, UpdateIndexStatus, AASEndpointAuth } from 'aas-core';
+import { AASEndpoint, UpdateIndexStatus, AASEndpointAuth, UserRole } from 'aas-core';
 
 import { createSpyObj } from '../../test/mocks.js';
 import { RegisterRoutes } from '../routes/routes.js';
@@ -55,7 +55,7 @@ describe('EndpointsController', () => {
         app.use(urlencoded({ extended: true }));
         app.set('trust proxy', 1);
         app.use((req, res, next) => {
-            req.user = { id: 'john.doe@email.com', name: 'John Doe', role: 'viewer', client_id: 'client-123' };
+            req.user = { id: 'john.doe@email.com', name: 'John Doe', role: UserRole.user, client_id: 'client-123' };
             next();
         });
 

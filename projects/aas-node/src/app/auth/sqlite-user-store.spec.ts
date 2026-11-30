@@ -8,25 +8,60 @@
 
 import 'reflect-metadata';
 import { container } from 'tsyringe';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { DatabaseSync } from 'node:sqlite';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SqliteUserStore } from './sqlite-user-store.js';
 import { SqliteConnectionProvider } from '../sqlite-connection-provider.js';
 import { Variable } from '../variable.js';
 import { createSpyObj } from '../../test/mocks.js';
-import { LOGGER, Logger } from 'aas-package';
+import { LOGGER, Logger, SqliteClient } from 'aas-package';
 
 describe('SqliteUserStore', () => {
     let store: SqliteUserStore;
+    let db: DatabaseSync;
 
     beforeEach(() => {
+        db = new DatabaseSync(':memory:');
+        const client = createSpyObj<SqliteClient>(['exec', 'get', 'run', 'close']);
+        client.exec.mockImplementation(async sql => {
+            db.exec(sql);
+            return null;
+        });
+
+        client.get.mockImplementation(async (sql, params = []) =>
+            db.prepare(sql).get(...params.map(param => (typeof param === 'boolean' ? Number(param) : param))),
+        );
+
+        client.run.mockImplementation(async (sql, params = []) => {
+            const result = db
+                .prepare(sql)
+                .run(...params.map(param => (typeof param === 'boolean' ? Number(param) : param)));
+            return {
+                changes: Number(result.changes),
+                lastInsertRowid: String(result.lastInsertRowid),
+            };
+        });
+
+        const connectionProvider = createSpyObj<SqliteConnectionProvider>(['getClient']);
+        connectionProvider.getClient.mockResolvedValue(client);
+
         container.clearInstances();
         container.registerInstance(LOGGER, createSpyObj<Logger>(['error', 'warning', 'info']));
         container.registerInstance(Variable, createSpyObj<Variable>([], { USER_STORE: ':memory:', CONTENT_ROOT: '' }));
-        container.registerSingleton(SqliteConnectionProvider);
+        container.registerInstance(SqliteConnectionProvider, connectionProvider);
         container.registerSingleton(SqliteUserStore);
 
         store = container.resolve(SqliteUserStore);
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+        db.close();
+    });
+
+    it('should return undefined for a missing user', async () => {
+        await expect(store.get('missing-user')).resolves.toBeUndefined();
     });
 
     it('should add, retrieve, update, and delete users', async () => {

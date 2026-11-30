@@ -26,7 +26,7 @@ import {
 import { NgbDropdown, NgbModal, NgbModule, NgbTooltip } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateDirective, TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { catchError, concatMap, EMPTY, from, map, mergeMap, Observable, of, tap } from 'rxjs';
-import { AASDocument, AASEndpoint, FilterExpressionParser } from 'aas-core';
+import { AASDocument, AASEndpoint, FilterExpressionParser, UserRole } from 'aas-core';
 import {
     AASTable,
     AuthService,
@@ -293,7 +293,7 @@ export class ShellsComponent implements OnDestroy {
                         return this.auth.login();
                     }
 
-                    return this.auth.checkAuthorized('editor').pipe(
+                    return this.auth.checkAuthorized(UserRole.user).pipe(
                         mergeMap(() =>
                             ConfirmDialog.open(
                                 this.modal,
@@ -411,7 +411,7 @@ export class ShellsComponent implements OnDestroy {
             return this.auth.login();
         }
 
-        return this.auth.checkAuthorized('editor').pipe(tap(() => this.inputFiles()?.nativeElement.click()));
+        return this.auth.checkAuthorized(UserRole.user).pipe(tap(() => this.inputFiles()?.nativeElement.click()));
     }
 
     private uploadPackages(files: File[]): Observable<void> {

@@ -21,6 +21,7 @@ export * from './lib/core/localize/localize.component';
 export * from './lib/core/notify/notify.component';
 export * from './lib/core/notify/notify.service';
 export * from './lib/core/prompt-dialog/prompt-dialog';
+export * from './lib/core/auth/user-rights-form/user-rights-form';
 export * from './lib/features/dashboard/chart-edit/chart-edit.component';
 export * from './lib/features/dashboard/chart/chart.component';
 export * from './lib/features/dashboard/commands/add-new-page-command';

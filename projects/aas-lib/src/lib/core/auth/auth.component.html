@@ -34,6 +34,9 @@
                 tabindex="4"
                 translate="Auth.ENDPOINTS"
             ></a>
+            @if (role() === adminRole) {
+                <button type="button" class="dropdown-item" (click)="openUserRights().subscribe()" translate="Auth.USER_RIGHTS"></button>
+            }
         }
     </div>
 </div>

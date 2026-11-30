@@ -10,7 +10,7 @@ import { Component, inject } from '@angular/core';
 import { NgbDropdownModule, NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateDirective } from '@ngx-translate/core';
 import { catchError, concat, from, map, mergeMap, Observable, of, tap } from 'rxjs';
-import { AASEndpoint } from 'aas-core';
+import { AASEndpoint, UserRole } from 'aas-core';
 import { AuthService } from '../../core/auth/auth.service';
 import { AddEndpointForm } from './add-endpoint-form/add-endpoint-form';
 import { EndpointIndexForm } from './endpoint-index-form/endpoint-index-form';
@@ -43,7 +43,7 @@ export class SettingsComponent {
             return this.auth.login();
         }
 
-        return this.auth.checkAuthorized('admin').pipe(
+        return this.auth.checkAuthorized(UserRole.admin).pipe(
             map(() => this.modal.open(AddEndpointForm, { backdrop: 'static' })),
             mergeMap(modalRef => from<Promise<AASEndpoint | undefined>>(modalRef.result)),
             mergeMap(endpoint => {
@@ -75,7 +75,7 @@ export class SettingsComponent {
             return this.auth.login();
         }
 
-        return this.auth.checkAuthorized('admin').pipe(
+        return this.auth.checkAuthorized(UserRole.admin).pipe(
             map(() => this.modal.open(UpdateEndpointForm, { backdrop: 'static' })),
             mergeMap(modalRef => from<Promise<UpdateEndpointResult>>(modalRef.result)),
             mergeMap(result => {

@@ -179,6 +179,11 @@ export class AuthService {
         return this.http.patch<SessionUser>('/auth/accounts', profile).pipe(map(user => this.setUser(user)));
     }
 
+    /** Updates another user's role. */
+    public updateUserRights(userId: string, role: UserRole): Observable<void> {
+        return this.http.patch<void>('/api/v1/app/user-rights', { userId, role });
+    }
+
     /**
      * Deletes the account of the current authenticated user.
      */

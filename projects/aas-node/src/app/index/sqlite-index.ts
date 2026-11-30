@@ -40,6 +40,41 @@ import { SqliteConnectionProvider } from '../sqlite-connection-provider.js';
 import { getWhereClause } from './get-where-clause.js';
 
 const LIMIT = 100;
+const getCountAll = 'SELECT COUNT(*) FROM documents';
+const getCountEndpoint = 'SELECT COUNT(*) FROM documents WHERE endpoint = ?';
+const getEndpointsSql = 'SELECT * FROM endpoints';
+const getEndpointCountSql = 'SELECT COUNT(*) FROM endpoints AS count';
+const insertEndpointSql =
+    'INSERT INTO endpoints (name, url, type, version, headers, schedule) VALUES (?, ?, ?, ?, ?, ?)';
+const getEndpointSql = 'SELECT * FROM endpoints WHERE name = ?';
+const updateEndpointSql =
+    'UPDATE endpoints SET url = ?, type = ?, version = ?, headers = ?, schedule = ? WHERE name = ?';
+const deleteEndpointSql = 'DELETE FROM endpoints WHERE name = ?';
+const getDocumentAASSql = 'SELECT * FROM documents WHERE id = ?';
+const getDocumentAssetSql = 'SELECT * FROM documents WHERE assetId = ?';
+const getEndpointDocumentAASSql = 'SELECT * FROM documents WHERE endpoint = ? AND id = ?';
+const getEndpointDocumentAssetSql = 'SELECT * FROM documents WHERE endpoint = ? AND assetId = ?';
+const selectDocumentSql = 'SELECT uuid FROM documents WHERE endpoint = ? AND id = ?';
+const insertDocumentSql =
+    'INSERT INTO documents (uuid, address, endpoint, id, idShort, assetId, thumbnail, timestamp) VALUES (?, ?, ?, ?, ?, ?, ?, ?)';
+const deleteDocumentSql = 'DELETE FROM documents WHERE uuid = ?';
+const updateDocumentSql =
+    'UPDATE documents SET address = ?, idShort = ?, assetId = ?, timestamp = ?, thumbnail = ? WHERE uuid = ?';
+const deleteElementsSql = 'DELETE FROM elements WHERE uuid = ?';
+const insertElementSql =
+    'INSERT INTO elements (uuid, modelType, id, idShort, stringValue, numberValue, dateValue, booleanValue, bigintValue) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)';
+const selectUuidSql = 'SELECT uuid FROM documents WHERE endpoint = ? AND id = ?';
+const selectEndpointDocumentsSql = 'SELECT uuid FROM documents WHERE endpoint = ?';
+const deleteEndpointDocumentsSql = 'DELETE FROM documents WHERE endpoint = ?';
+const deleteAllDocumentsSql = 'DELETE FROM documents';
+const getConceptDescriptionIdsSql =
+    'SELECT conceptDescriptionIds FROM submodelConceptDescriptions WHERE endpoint = ? AND id = ?';
+const insertConceptDescriptionIdsSql =
+    'INSERT INTO submodelConceptDescriptions (endpoint, id, conceptDescriptionIds) VALUES (?, ?, ?)';
+const updateConceptDescriptionIdsSql =
+    'UPDATE submodelConceptDescriptions SET conceptDescriptionIds = ? WHERE endpoint = ? AND id = ?';
+const deleteConceptDescriptionIdsSql = 'DELETE FROM submodelConceptDescriptions';
+const deleteEndpointConceptDescriptionIdsSql = 'DELETE FROM submodelConceptDescriptions WHERE endpoint = ?';
 
 const initDatabase = `
 CREATE TABLE IF NOT EXISTS endpoints (
@@ -124,77 +159,44 @@ export class SqliteIndex implements AASIndex {
     private readonly variable = container.resolve(Variable);
     private readonly connectionProvider = container.resolve(SqliteConnectionProvider);
     private readonly db: Promise<SqliteClient>;
-    private readonly getCountAll = 'SELECT COUNT(*) FROM documents';
-    private readonly getCountEndpoint = 'SELECT COUNT(*) FROM documents WHERE endpoint = ?';
-    private readonly getEndpointsSql = 'SELECT * FROM endpoints';
-    private readonly getEndpointCountSql = 'SELECT COUNT(*) FROM endpoints AS count';
-    private readonly insertEndpointSql =
-        'INSERT INTO endpoints (name, url, type, version, headers, schedule) VALUES (?, ?, ?, ?, ?, ?)';
-    private readonly getEndpointSql = 'SELECT * FROM endpoints WHERE name = ?';
-    private readonly updateEndpointSql =
-        'UPDATE endpoints SET url = ?, type = ?, version = ?, headers = ?, schedule = ? WHERE name = ?';
-    private readonly deleteEndpointSql = 'DELETE FROM endpoints WHERE name = ?';
-    private readonly getDocumentAASSql = 'SELECT * FROM documents WHERE id = ?';
-    private readonly getDocumentAssetSql = 'SELECT * FROM documents WHERE assetId = ?';
-    private readonly getEndpointDocumentAASSql = 'SELECT * FROM documents WHERE endpoint = ? AND id = ?';
-    private readonly getEndpointDocumentAssetSql = 'SELECT * FROM documents WHERE endpoint = ? AND assetId = ?';
-    private readonly selectDocumentSql = 'SELECT uuid FROM documents WHERE endpoint = ? AND id = ?';
-    private readonly insertDocumentSql =
-        'INSERT INTO documents (uuid, address, endpoint, id, idShort, assetId, thumbnail, timestamp) VALUES (?, ?, ?, ?, ?, ?, ?, ?)';
-    private readonly deleteDocumentSql = 'DELETE FROM documents WHERE uuid = ?';
-    private readonly updateDocumentSql =
-        'UPDATE documents SET address = ?, idShort = ?, assetId = ?, timestamp = ?, thumbnail = ? WHERE uuid = ?';
-    private readonly deleteElementsSql = 'DELETE FROM elements WHERE uuid = ?';
-    private readonly insertElementSql =
-        'INSERT INTO elements (uuid, modelType, id, idShort, stringValue, numberValue, dateValue, booleanValue, bigintValue) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)';
-    private readonly selectUuidSql = 'SELECT uuid FROM documents WHERE endpoint = ? AND id = ?';
-    private readonly selectEndpointDocumentsSql = 'SELECT uuid FROM documents WHERE endpoint = ?';
-    private readonly deleteEndpointDocumentsSql = 'DELETE FROM documents WHERE endpoint = ?';
-    private readonly deleteAllDocumentsSql = 'DELETE FROM documents';
-    private readonly getConceptDescriptionIdsSql =
-        'SELECT conceptDescriptionIds FROM submodelConceptDescriptions WHERE endpoint = ? AND id = ?';
-    private readonly insertConceptDescriptionIdsSql =
-        'INSERT INTO submodelConceptDescriptions (endpoint, id, conceptDescriptionIds) VALUES (?, ?, ?)';
-    private readonly updateConceptDescriptionIdsSql =
-        'UPDATE submodelConceptDescriptions SET conceptDescriptionIds = ? WHERE endpoint = ? AND id = ?';
-    private readonly deleteConceptDescriptionIdsSql = 'DELETE FROM submodelConceptDescriptions';
-    private readonly deleteEndpointConceptDescriptionIdsSql =
-        'DELETE FROM submodelConceptDescriptions WHERE endpoint = ?';
 
     public constructor() {
         this.db = this.connectionProvider
             .getClient(this.variable.AAS_INDEX, createEndpoint('aas-index'))
             .then(async db => {
                 await db.exec(initDatabase);
+                this.logger.info(`AAS index connected to ${this.variable.AAS_INDEX} (SQLite).`);
                 return db;
+            })
+            .catch(error => {
+                this.logger.error(`Failed to connect to AAS index at ${this.variable.AAS_INDEX} (SQLite): ${error}`);
+                throw error;
             });
-
-        this.logger.info(`AAS index connected to ${this.variable.AAS_INDEX} (SQLite).`);
     }
 
     public async getDocumentCount(endpoint?: string): Promise<number> {
         const db = await this.db;
         const value = endpoint
-            ? await db.get<{ 'COUNT(*)': number | string }>(this.getCountEndpoint, [endpoint])
-            : await db.get<{ 'COUNT(*)': number | string }>(this.getCountAll);
+            ? await db.get<{ 'COUNT(*)': number | string }>(getCountEndpoint, [endpoint])
+            : await db.get<{ 'COUNT(*)': number | string }>(getCountAll);
         return value ? Number(value['COUNT(*)']) : 0;
     }
 
     public async getEndpoints(): Promise<AASEndpoint[]> {
         const db = await this.db;
-        const values = await db.all(this.getEndpointsSql);
+        const values = await db.all(getEndpointsSql);
         return values.map(value => this.toEndpoint(value));
     }
 
     public async getEndpointCount(): Promise<number> {
         const db = await this.db;
-        const value = await db.get<{ 'COUNT(*)': number | string }>(this.getEndpointCountSql);
+        const value = await db.get<{ 'COUNT(*)': number | string }>(getEndpointCountSql);
         return value ? Number(value['COUNT(*)']) : 0;
     }
 
     public async getEndpoint(name: string): Promise<AASEndpoint> {
         const db = await this.db;
-        const value = await db.get(this.getEndpointSql, [name]);
+        const value = await db.get(getEndpointSql, [name]);
         if (!value) {
             throw new ApplicationError(ERRORS.ENDPOINT_DOES_NOT_EXIST, { endpoint: name });
         }
@@ -204,13 +206,13 @@ export class SqliteIndex implements AASIndex {
 
     public async findEndpoint(name: string): Promise<AASEndpoint | undefined> {
         const db = await this.db;
-        const value = await db.get(this.getEndpointSql, [name]);
+        const value = await db.get(getEndpointSql, [name]);
         return value ? this.toEndpoint(value) : undefined;
     }
 
     public async insertEndpoint(endpoint: AASEndpoint): Promise<void> {
         const db = await this.db;
-        await db.run(this.insertEndpointSql, [
+        await db.run(insertEndpointSql, [
             endpoint.name,
             endpoint.url,
             endpoint.type,
@@ -223,12 +225,12 @@ export class SqliteIndex implements AASIndex {
     public async updateEndpoint(endpoint: AASEndpoint): Promise<AASEndpoint> {
         const db = await this.db;
         return db.transaction(async client => {
-            const value = await client.get(this.getEndpointSql, [endpoint.name]);
+            const value = await client.get(getEndpointSql, [endpoint.name]);
             if (!value) {
                 throw new ApplicationError(ERRORS.ENDPOINT_DOES_NOT_EXIST, { endpoint: endpoint.name });
             }
 
-            await client.run(this.updateEndpointSql, [
+            await client.run(updateEndpointSql, [
                 endpoint.url,
                 endpoint.type,
                 endpoint.version ?? null,
@@ -244,7 +246,7 @@ export class SqliteIndex implements AASIndex {
     public async deleteEndpoint(endpoint: string): Promise<boolean> {
         const db = await this.db;
         await db.transaction(async client => {
-            await client.run(this.deleteEndpointSql, [endpoint]);
+            await client.run(deleteEndpointSql, [endpoint]);
         });
         return true;
     }
@@ -289,13 +291,13 @@ export class SqliteIndex implements AASIndex {
     public async update(document: AASDocument): Promise<void> {
         const db = await this.db;
         await db.transaction(async client => {
-            const value = await client.get(this.selectDocumentSql, [document.endpoint, document.id]);
+            const value = await client.get(selectDocumentSql, [document.endpoint, document.id]);
             if (!value) {
                 return;
             }
 
             const uuid = String(value.uuid);
-            await client.run(this.updateDocumentSql, [
+            await client.run(updateDocumentSql, [
                 document.address,
                 document.idShort,
                 document.assetId ?? null,
@@ -305,7 +307,7 @@ export class SqliteIndex implements AASIndex {
             ]);
 
             if (document.content?.submodels) {
-                await client.run(this.deleteElementsSql, [uuid]);
+                await client.run(deleteElementsSql, [uuid]);
                 await this.traverseEnvironment(client, uuid, document.content);
             }
         });
@@ -315,7 +317,7 @@ export class SqliteIndex implements AASIndex {
         const db = await this.db;
         await db.transaction(async client => {
             const uuid = nanoid();
-            await client.run(this.insertDocumentSql, [
+            await client.run(insertDocumentSql, [
                 uuid,
                 document.address,
                 document.endpoint,
@@ -365,7 +367,7 @@ export class SqliteIndex implements AASIndex {
                 return false;
             }
 
-            await client.run(this.deleteDocumentSql, [uuid]);
+            await client.run(deleteDocumentSql, [uuid]);
             return true;
         });
     }
@@ -384,12 +386,12 @@ export class SqliteIndex implements AASIndex {
         const db = await this.db;
         await db.transaction(async client => {
             if (endpoint === undefined) {
-                await client.run(this.deleteAllDocumentsSql);
-                await client.run(this.deleteConceptDescriptionIdsSql);
+                await client.run(deleteAllDocumentsSql);
+                await client.run(deleteConceptDescriptionIdsSql);
             } else if (id) {
                 const uuid = await this.getUuid(client, endpoint, id);
                 if (uuid) {
-                    await client.run(this.deleteElementsSql, [uuid]);
+                    await client.run(deleteElementsSql, [uuid]);
                 }
             } else {
                 await this.deleteDocuments(client, endpoint);
@@ -399,7 +401,7 @@ export class SqliteIndex implements AASIndex {
 
     public async getSubmodelConceptDescriptionIds(endpoint: string, id: string): Promise<string[]> {
         const db = await this.db;
-        const value = await db.get(this.getConceptDescriptionIdsSql, [endpoint, id]);
+        const value = await db.get(getConceptDescriptionIdsSql, [endpoint, id]);
         if (!value || !value.conceptDescriptionIds) {
             return [];
         }
@@ -414,29 +416,21 @@ export class SqliteIndex implements AASIndex {
     ): Promise<void> {
         const db = await this.db;
         await db.transaction(async client => {
-            const value = await client.get(this.getConceptDescriptionIdsSql, [endpoint, id]);
+            const value = await client.get(getConceptDescriptionIdsSql, [endpoint, id]);
             if (value) {
-                await client.run(this.updateConceptDescriptionIdsSql, [
-                    JSON.stringify(conceptDescriptionIds),
-                    endpoint,
-                    id,
-                ]);
+                await client.run(updateConceptDescriptionIdsSql, [JSON.stringify(conceptDescriptionIds), endpoint, id]);
             } else {
-                await client.run(this.insertConceptDescriptionIdsSql, [
-                    endpoint,
-                    id,
-                    JSON.stringify(conceptDescriptionIds),
-                ]);
+                await client.run(insertConceptDescriptionIdsSql, [endpoint, id, JSON.stringify(conceptDescriptionIds)]);
             }
         });
     }
 
     private async deleteDocuments(client: SqliteClient, endpoint: string): Promise<void> {
-        const values = await client.all(this.selectEndpointDocumentsSql, [endpoint]);
-        await client.run(this.deleteEndpointDocumentsSql, [endpoint]);
-        await client.run(this.deleteEndpointConceptDescriptionIdsSql, [endpoint]);
+        const values = await client.all(selectEndpointDocumentsSql, [endpoint]);
+        await client.run(deleteEndpointDocumentsSql, [endpoint]);
+        await client.run(deleteEndpointConceptDescriptionIdsSql, [endpoint]);
         for (const value of values) {
-            await client.run(this.deleteElementsSql, [String(value.uuid)]);
+            await client.run(deleteElementsSql, [String(value.uuid)]);
         }
     }
 
@@ -445,7 +439,7 @@ export class SqliteIndex implements AASIndex {
     }
 
     private async getUuid(client: SqliteClient, endpoint: string, id: string): Promise<string | undefined> {
-        const value = await client.get(this.selectUuidSql, [endpoint, id]);
+        const value = await client.get(selectUuidSql, [endpoint, id]);
         if (!value) {
             return undefined;
         }
@@ -679,7 +673,7 @@ export class SqliteIndex implements AASIndex {
     }
 
     private async writeElement(client: SqliteClient, uuid: string, referable: aas.Referable): Promise<void> {
-        await client.run(this.insertElementSql, [
+        await client.run(insertElementSql, [
             uuid,
             toAbbreviation(referable),
             isIdentifiable(referable) ? referable.id : null,
@@ -699,8 +693,8 @@ export class SqliteIndex implements AASIndex {
         id: string,
     ): Promise<Record<string, unknown> | null> {
         return modelType === 'AssetAdministrationShell'
-            ? client.get(this.getEndpointDocumentAASSql, [endpoint, id])
-            : client.get(this.getEndpointDocumentAssetSql, [endpoint, id]);
+            ? client.get(getEndpointDocumentAASSql, [endpoint, id])
+            : client.get(getEndpointDocumentAssetSql, [endpoint, id]);
     }
 
     private async selectDocument(
@@ -709,8 +703,8 @@ export class SqliteIndex implements AASIndex {
         id: string,
     ): Promise<Record<string, unknown> | null> {
         return modelType === 'AssetAdministrationShell'
-            ? client.get(this.getDocumentAASSql, [id])
-            : client.get(this.getDocumentAssetSql, [id]);
+            ? client.get(getDocumentAASSql, [id])
+            : client.get(getDocumentAssetSql, [id]);
     }
 
     private toStringValue(referable: aas.Referable): string | null {

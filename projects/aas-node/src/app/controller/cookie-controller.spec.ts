@@ -17,6 +17,7 @@ import { RegisterRoutes } from '../routes/routes.js';
 import { errorHandler } from '../../test/assets/error-handler.js';
 import { COOKIE_STORE, CookieStore } from '../cookie-storage/cookie-store.js';
 import { Authentication } from './authentication.js';
+import { UserRole } from 'aas-core';
 
 describe('CookieController', () => {
     let app: Express;
@@ -35,7 +36,7 @@ describe('CookieController', () => {
         app.use(text());
         app.use(urlencoded({ extended: true }));
         app.use((req, res, next) => {
-            req.user = { id: 'john.doe@email.com', name: 'John Doe', role: 'viewer', client_id: 'client-123' };
+            req.user = { id: 'john.doe@email.com', name: 'John Doe', role: UserRole.user, client_id: 'client-123' };
             next();
         });
 

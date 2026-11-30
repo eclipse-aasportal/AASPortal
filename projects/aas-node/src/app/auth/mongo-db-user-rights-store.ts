@@ -8,11 +8,12 @@
 
 import { container, singleton } from 'tsyringe';
 import mongoose from 'mongoose';
-import { AASEndpointAuth, UserRole } from 'aas-core';
+import { AASEndpointAuth, ApplicationError, UserRole } from 'aas-core';
 import { Logger, LOGGER, MongoDBConnectionProvider } from 'aas-package';
 
 import { Rights, UserRights, UserRightsStore } from './user-rights-store.js';
 import { Variable } from '../variable.js';
+import { ERRORS } from '../errors.js';
 
 interface UserRightsDocument extends UserRights, mongoose.Document {}
 
@@ -41,7 +42,8 @@ export class MongoDBUserRightsStore implements UserRightsStore {
     public async getRole(userId: string): Promise<UserRole> {
         const value = await this.model.findOne({ id: userId }).exec();
         if (!value) {
-            return 'viewer';
+            await new this.model({ id: userId, role: UserRole.user, endpoints: [] }).save();
+            return UserRole.user;
         }
 
         return value.role;
@@ -62,7 +64,10 @@ export class MongoDBUserRightsStore implements UserRightsStore {
 
     public async update(userId: string, rights: Partial<Rights>): Promise<void> {
         if (rights.role !== undefined) {
-            await this.model.updateOne({ id: userId }, { role: rights.role }).exec();
+            const result = await this.model.updateOne({ id: userId }, { role: rights.role }).exec();
+            if (result.matchedCount === 0) {
+                throw new ApplicationError(ERRORS.USER_RIGHTS_NOT_FOUND, { id: userId }, 404);
+            }
         }
 
         if (rights.endpoints !== undefined) {
@@ -82,7 +87,7 @@ export class MongoDBUserRightsStore implements UserRightsStore {
 
         const value = await this.model.findOne({ id: adminId }).exec();
         if (!value) {
-            await new this.model({ id: adminId, role: 'admin', endpoints: [] }).save();
+            await new this.model({ id: adminId, role: UserRole.admin, endpoints: [] }).save();
             this.logger.info(`"${adminId}" is set up as default admin.`);
         }
     }
