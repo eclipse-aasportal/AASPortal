@@ -18,6 +18,7 @@ import { Variable } from '../variable.js';
 import { createSpyObj } from '../../test/mocks.js';
 import { COOKIE_STORE, CookieStore } from '../cookie-storage/cookie-store.js';
 import { USER_RIGHTS_STORE, UserRightsStore } from './user-rights-store.js';
+import { UserRole } from 'aas-core';
 
 describe('OidcClient', () => {
     let identityProvider: OidcClient;
@@ -166,7 +167,7 @@ describe('OidcClient', () => {
                 name: 'John Doe',
             });
 
-            userRights.getRole.mockResolvedValue('viewer');
+            userRights.getRole.mockResolvedValue(UserRole.user);
 
             await identityProvider.callback(req, res);
             expect(req.session.state).toBeUndefined();

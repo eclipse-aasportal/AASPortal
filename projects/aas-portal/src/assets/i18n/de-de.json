@@ -82,7 +82,8 @@
         "LOGIN": "Anmelden...",
         "LOGOUT": "Abmelden",
         "CREATE_ACCOUNT": "Registrieren...",
-        "UPDATE_PROFILE": "Profil..."
+        "UPDATE_PROFILE": "Profil...",
+        "USER_RIGHTS": "Benutzerrechte..."
     },
     "Browser": {
         "TITLE": "AAS-Browser",
@@ -226,6 +227,7 @@
         "UNAUTHORIZED_ACCESS": "Nicht autorisierter Zugriff. Sie benötigen {{role}}-Rechte.",
         "UNAUTHENTICATED_ACCESS": "Unauthentifizierter Zugriff. Bitte melden Sie sich an.",
         "UNCAUGHT": "{0}",
+        "USER_RIGHTS_NOT_FOUND": "Für {{id}} existiert kein Rechte-Eintrag. Der Benutzer muss sich zunächst anmelden.",
         "UNKNOWN_USER": "Der Benutzer {{id}} ist unbekannt.",
         "UNKNOWN_VARIABLE_VALUE_TYPE": "Der Datentyp der Variable '{0}' ist unbestimmt.'",
         "UPLOAD_AASX_FILE_FAILED": "Der Upload der AASX Datei {{file}} ist fehlgeschlagen: {{message}}",
@@ -495,9 +497,18 @@
         "OPC_TCP_PROTOCOL_REQUIRED": "Protokoll opc.tcp: erforderlich.",
         "FILE_PROTOCOL_REQUIRED": "Protokoll file: erforderlich."
     },
+    "UserRightsForm": {
+        "CAPTION": "Benutzerrechte",
+        "EMAIL": "E-Mail",
+        "EMAIL_REQUIRED": "E-Mail erforderlich.",
+        "INVALID_EMAIL": "Keine gültige E-Mail.",
+        "ROLE": "Benutzerrecht",
+        "OK": "OK",
+        "CANCEL": "Abbrechen",
+        "UPDATED": "Die Benutzerrechte für {{userId}} wurden aktualisiert."
+    },
     "UserRole": {
-        "admin": "Administrator",
-        "viewer": "Betrachter",
-        "editor": "Editor"
+        "user": "Benutzer",
+        "admin": "Administrator"
     }
 }

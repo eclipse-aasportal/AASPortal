@@ -8,9 +8,14 @@
 
 import capitalize from 'lodash-es/capitalize.js';
 
-export type UserRole = 'viewer' | 'editor' | 'admin';
+export const UserRole = {
+    user: 'user',
+    admin: 'admin',
+} as const;
 
-const priority: UserRole[] = ['viewer', 'editor', 'admin'];
+export type UserRole = (typeof UserRole)[keyof typeof UserRole];
+
+const priority: UserRole[] = [UserRole.user, UserRole.admin];
 
 /** JSON web token private claim. */
 export interface User {

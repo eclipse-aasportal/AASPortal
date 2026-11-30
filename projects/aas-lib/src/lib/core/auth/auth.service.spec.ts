@@ -13,7 +13,7 @@ import { lastValueFrom, of, throwError } from 'rxjs';
 import { HttpClient } from '@angular/common/http';
 import { ActivatedRoute, ParamMap } from '@angular/router';
 
-import { SessionUser } from 'aas-core';
+import { SessionUser, UserRole } from 'aas-core';
 import { DocumentCache } from '../../shared/services/document-cache';
 import { WINDOW, WindowService } from '../../shared/services/window.service';
 import { NotifyService } from '../notify/notify.service';
@@ -81,12 +81,21 @@ describe('AuthService', () => {
         expect(service.role()).toBeUndefined();
     });
 
+    it('sends the selected user role to the rights endpoint', async () => {
+        http.patch.mockReturnValue(of(void 0));
+        await lastValueFrom(service.updateUserRights('other@example.com', UserRole.admin));
+        expect(http.patch).toHaveBeenCalledWith('/api/v1/app/user-rights', {
+            userId: 'other@example.com',
+            role: UserRole.admin,
+        });
+    });
+
     describe('login', () => {
         it('should perform login and update user state', async () => {
             const mockUser: SessionUser = {
                 id: 'john.dow@email.com',
                 name: 'John Dow',
-                role: 'viewer',
+                role: UserRole.user,
                 client_id: 'client-123',
             };
 
@@ -102,7 +111,7 @@ describe('AuthService', () => {
             const mockUser: SessionUser = {
                 id: 'john.dow@email.com',
                 name: 'John Dow',
-                role: 'viewer',
+                role: UserRole.user,
                 client_id: 'client-123',
             };
 
@@ -123,7 +132,7 @@ describe('AuthService', () => {
             const mockUser: SessionUser = {
                 id: 'john.dow@email.com',
                 name: 'John Dow',
-                role: 'viewer',
+                role: UserRole.user,
                 client_id: 'client-123',
             };
 

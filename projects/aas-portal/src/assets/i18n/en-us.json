@@ -85,7 +85,8 @@
         "LOGIN": "Login...",
         "LOGOUT": "Logout",
         "CREATE_ACCOUNT": "Register...",
-        "UPDATE_PROFILE": "Profile..."
+        "UPDATE_PROFILE": "Profile...",
+        "USER_RIGHTS": "User rights..."
     },
     "Browser": {
         "EMPTY": "No Asset Administration Shell available.",
@@ -230,6 +231,7 @@
         "UNAUTHORIZED_ACCESS": "Unauthorized access. You need {{role}} privileges.",
         "UNAUTHENTICATED_ACCESS": "Unauthenticated access. Please log in.",
         "UNCAUGHT": "{0}",
+        "USER_RIGHTS_NOT_FOUND": "No rights record exists for {{id}}. The user must sign in first.",
         "UNKNOWN_USER": "The user {{id}} is unknown.",
         "UNKNOWN_VARIABLE_VALUE_TYPE": "The data type of the variable '{0}' is undefined.",
         "UPLOAD_AASX_FILE_FAILED": "Uploading the AASX file {file} failed: {{message}}",
@@ -501,9 +503,18 @@
         "OPC_TCP_PROTOCOL_REQUIRED": "Protocol opc.tcp: required.",
         "FILE_PROTOCOL_REQUIRED": "Protocol file: required."
     },
+    "UserRightsForm": {
+        "CAPTION": "User rights",
+        "EMAIL": "Email",
+        "EMAIL_REQUIRED": "Email is required.",
+        "INVALID_EMAIL": "Not a valid email.",
+        "ROLE": "User role",
+        "OK": "OK",
+        "CANCEL": "Cancel",
+        "UPDATED": "User rights for {{userId}} have been updated."
+    },
     "UserRole": {
-        "admin": "administrator",
-        "viewer": "viewer",
-        "editor": "editor"
+        "user": "user",
+        "admin": "administrator"
     }
 }

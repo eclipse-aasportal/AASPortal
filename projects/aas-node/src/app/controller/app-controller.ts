@@ -6,18 +6,18 @@
  *
  *****************************************************************************/
 
-import { inject, injectable } from 'tsyringe';
-import { Controller, Get, OperationId, Route, Tags } from 'tsoa';
+import { container, singleton } from 'tsyringe';
+import { Body, Controller, Get, OperationId, Patch, Route, Security, Tags } from 'tsoa';
+import { AppInfo, UserRole } from 'aas-core';
 import { ApplicationInfo } from '../application-info.js';
-import { AppInfo } from 'aas-core';
+import { USER_RIGHTS_STORE } from '../auth/user-rights-store.js';
 
-@injectable()
+@singleton()
 @Route('/api/v1/app')
 @Tags('App')
 export class AppController extends Controller {
-    public constructor(@inject(ApplicationInfo) private readonly applicationInfo: ApplicationInfo) {
-        super();
-    }
+    private readonly applicationInfo = container.resolve(ApplicationInfo);
+    private readonly userRights = container.resolve(USER_RIGHTS_STORE);
 
     /**
      * @summary Gets the application info.
@@ -27,5 +27,17 @@ export class AppController extends Controller {
     @OperationId('getInfo')
     public async getInfo(): Promise<AppInfo> {
         return await this.applicationInfo.get();
+    }
+
+    /**
+     * Changes the role of a user.
+     * @param data.userId The ID of the user whose role is to be changed.
+     * @param data.role The new role (`user` or `admin`) of the user.
+     */
+    @Patch('user-rights')
+    @Security('oauth2', ['admin'])
+    @OperationId('updateUserRights')
+    public async updateUserRights(@Body() data: { userId: string; role: UserRole }): Promise<void> {
+        await this.userRights.update(data.userId, { role: data.role });
     }
 }

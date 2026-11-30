@@ -16,6 +16,7 @@ import { MongoDBUserRightsStore } from './mongo-db-user-rights-store.js';
 import { createSpyObj } from '../../test/mocks.js';
 import { Variable } from '../variable.js';
 import { UserRights } from './user-rights-store.js';
+import { UserRole } from 'aas-core';
 
 vi.mock(
     import('mongoose'),
@@ -75,36 +76,36 @@ describe('MongoDBUserRightsStore', () => {
 
     it('returns "viewer" rights when no persisted rights exist', async () => {
         findOneMock.mockReturnValue({ exec: vi.fn().mockResolvedValue(null) });
-        await expect(store.getRole('missing@example.com')).resolves.toEqual('viewer');
+        await expect(store.getRole('missing@example.com')).resolves.toEqual(UserRole.user);
     });
 
     it('adds, retrieves, updates, and deletes user rights', async () => {
-        const userRights: UserRights = { id: 'user@example.com', role: 'viewer', endpoints: [] };
+        const userRights: UserRights = { id: 'user@example.com', role: UserRole.user, endpoints: [] };
 
         findOneMock.mockReturnValue({ exec: vi.fn().mockResolvedValue(userRights) });
-        updateOneMock.mockReturnValue({ exec: vi.fn().mockResolvedValue({}) });
+        updateOneMock.mockReturnValue({ exec: vi.fn().mockResolvedValue({ matchedCount: 1 }) });
         deleteOneMock.mockReturnValue({ exec: vi.fn().mockResolvedValue({}) });
 
         await store.add(userRights.id, { role: userRights.role, endpoints: [] });
-        await expect(store.getRole(userRights.id)).resolves.toBe('viewer');
-        await store.update(userRights.id, { role: 'admin' });
+        await expect(store.getRole(userRights.id)).resolves.toBe(UserRole.user);
+        await store.update(userRights.id, { role: UserRole.admin });
         await store.delete(userRights.id);
 
         expect(userRightsModelMock).toHaveBeenCalledWith(userRights);
         expect(saveMock).toHaveBeenCalledOnce();
-        expect(updateOneMock).toHaveBeenCalledWith({ id: userRights.id }, { role: 'admin' });
+        expect(updateOneMock).toHaveBeenCalledWith({ id: userRights.id }, { role: UserRole.admin });
         expect(deleteOneMock).toHaveBeenCalledWith({ id: userRights.id });
     });
 
     it('should add, retrieve, update user specific AAS Endpoint authentication', async () => {
-        const userRights: UserRights = { id: 'user@example.com', role: 'viewer', endpoints: [] };
+        const userRights: UserRights = { id: 'user@example.com', role: UserRole.user, endpoints: [] };
 
         findOneMock.mockReturnValue({ exec: vi.fn().mockResolvedValue(userRights) });
         updateOneMock.mockReturnValue({ exec: vi.fn().mockResolvedValue({}) });
         deleteOneMock.mockReturnValue({ exec: vi.fn().mockResolvedValue({}) });
 
         await store.add(userRights.id, { role: userRights.role, endpoints: [] });
-        await expect(store.getRole(userRights.id)).resolves.toBe('viewer');
+        await expect(store.getRole(userRights.id)).resolves.toBe(UserRole.user);
         await store.update(userRights.id, { endpoints: [{ name: 'Endpoint 1', headers: { header: 'value' } }] });
 
         expect(userRightsModelMock).toHaveBeenCalledWith(userRights);
@@ -113,6 +114,14 @@ describe('MongoDBUserRightsStore', () => {
             { id: userRights.id },
             { endpoints: [{ name: 'Endpoint 1', headers: { header: 'value' } }] },
         );
+    });
+
+    it('rejects role updates when no rights record exists', async () => {
+        updateOneMock.mockReturnValue({ exec: vi.fn().mockResolvedValue({ matchedCount: 0 }) });
+        await expect(store.update('missing@example.com', { role: UserRole.admin })).rejects.toMatchObject({
+            message: 'Error.USER_RIGHTS_NOT_FOUND',
+            statusCode: 404,
+        });
     });
 
     it('does not update when the role is omitted', async () => {

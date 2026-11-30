@@ -7,7 +7,7 @@
  *****************************************************************************/
 
 import { describe, it, expect } from 'vitest';
-import { getUserNameFromEMail, isCredentials, isUserAuthorized, isUserProfile } from './authentication.js';
+import { getUserNameFromEMail, isCredentials, isUserAuthorized, isUserProfile, UserRole } from './authentication.js';
 
 describe('authentication', () => {
     describe('getUserNameFromEMail', () => {
@@ -38,23 +38,19 @@ describe('authentication', () => {
         });
 
         it('true for actual: "viewer", minimalRequired: "viewer"', () => {
-            expect(isUserAuthorized('viewer', 'viewer')).toBeTruthy();
+            expect(isUserAuthorized(UserRole.user, UserRole.user)).toBeTruthy();
         });
 
         it('false for actual: "viewer", minimalRequired: "editor"', () => {
-            expect(isUserAuthorized('viewer', 'admin')).toBeFalsy();
+            expect(isUserAuthorized(UserRole.user, UserRole.admin)).toBeFalsy();
         });
 
         it('false for actual: "viewer", minimalRequired: "admin"', () => {
-            expect(isUserAuthorized('viewer', 'admin')).toBeFalsy();
-        });
-
-        it('false for actual: "editor", minimalRequired: "admin"', () => {
-            expect(isUserAuthorized('editor', 'admin')).toBeFalsy();
+            expect(isUserAuthorized(UserRole.user, UserRole.admin)).toBeFalsy();
         });
 
         it('true for actual: "admin", minimalRequired: "admin"', () => {
-            expect(isUserAuthorized('viewer', 'admin')).toBeFalsy();
+            expect(isUserAuthorized(UserRole.user, UserRole.admin)).toBeFalsy();
         });
     });
 

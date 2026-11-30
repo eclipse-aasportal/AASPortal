@@ -6,13 +6,12 @@
  *
  *****************************************************************************/
 
-import { DatabaseSync, StatementSync } from 'node:sqlite';
 import { container } from 'tsyringe';
+import { createEndpoint, LOGGER, Logger, SqliteClient } from 'aas-package';
 
 import { UserData, UserStore } from './user-store.js';
 import { SqliteConnectionProvider } from '../sqlite-connection-provider.js';
 import { Variable } from '../variable.js';
-import { LOGGER, Logger } from 'aas-package';
 
 const initDatabase = `
 CREATE TABLE IF NOT EXISTS users (
@@ -22,32 +21,36 @@ CREATE TABLE IF NOT EXISTS users (
 	created TEXT NOT NULL
 );
 `;
+const getUserSql = 'SELECT id, name, password, created FROM users WHERE id = ?';
+const insertUserSql = 'INSERT INTO users (id, name, password, created) VALUES (?, ?, ?, ?)';
+const updateUserSql = 'UPDATE users SET name = ?, password = ? WHERE id = ?';
+const deleteUserSql = 'DELETE FROM users WHERE id = ?';
 
 export class SqliteUserStore extends UserStore {
     private readonly logger: Logger = container.resolve(LOGGER);
     private readonly connectionProvider = container.resolve(SqliteConnectionProvider);
     private readonly variable = container.resolve(Variable);
-    private readonly db: DatabaseSync;
-    private readonly getUserSql: StatementSync;
-    private readonly insertUserSql: StatementSync;
-    private readonly updateUserSql: StatementSync;
-    private readonly deleteUserSql: StatementSync;
+    private readonly db: Promise<SqliteClient>;
 
     public constructor() {
         super();
 
-        this.db = this.connectionProvider.getConnection(this.variable.USER_STORE);
-        this.db.exec(initDatabase);
-        this.getUserSql = this.db.prepare('SELECT id, name, password, created FROM users WHERE id = ?');
-        this.insertUserSql = this.db.prepare('INSERT INTO users (id, name, password, created) VALUES (?, ?, ?, ?)');
-        this.updateUserSql = this.db.prepare('UPDATE users SET name = ?, password = ? WHERE id = ?');
-        this.deleteUserSql = this.db.prepare('DELETE FROM users WHERE id = ?');
-
-        this.logger.info(`Using SQLite user store "${this.variable.USER_STORE}".`);
+        this.db = this.connectionProvider
+            .getClient(this.variable.USER_STORE, createEndpoint('aasportal-users'))
+            .then(async db => {
+                await db.exec(initDatabase);
+                this.logger.info(`Using SQLite user store "${this.variable.USER_STORE}".`);
+                return db;
+            })
+            .catch(err => {
+                this.logger.error(`Failed to initialize SQLite user store: ${err}`);
+                throw err;
+            });
     }
 
     public override async get(userId: string): Promise<UserData | undefined> {
-        const result = this.getUserSql.get(userId);
+        const db = await this.db;
+        const result = await db.get(getUserSql, [userId]);
         if (!result) {
             return undefined;
         }
@@ -61,15 +64,17 @@ export class SqliteUserStore extends UserStore {
     }
 
     public override async set(userId: string, data: UserData): Promise<void> {
-        if (this.getUserSql.get(userId)) {
-            this.updateUserSql.run(data.name, data.password, userId);
+        const db = await this.db;
+        if (await db.get(getUserSql, [userId])) {
+            await db.run(updateUserSql, [data.name, data.password, userId]);
             return;
         }
 
-        this.insertUserSql.run(userId, data.name, data.password, data.created.toISOString());
+        await db.run(insertUserSql, [userId, data.name, data.password, data.created.toISOString()]);
     }
 
     public override async delete(userId: string): Promise<boolean> {
-        return this.deleteUserSql.run(userId).changes > 0;
+        const db = await this.db;
+        return (await db.run(deleteUserSql, [userId])).changes > 0;
     }
 }

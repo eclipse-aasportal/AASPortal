@@ -1,10 +1,11 @@
 import jwt from 'jsonwebtoken';
+import { UserRole } from 'aas-core';
 
 const token = jwt.sign(
     {
         id: 'john.doe@email.com',
         name: 'John Doe',
-        role: 'viewer',
+        role: UserRole.user,
     },
     'The quick brown fox jumps over the lazy dog.',
 );

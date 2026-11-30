@@ -13,7 +13,7 @@ import { provideTranslateService } from '@ngx-translate/core';
 import { Router } from '@angular/router';
 import { lastValueFrom, of } from 'rxjs';
 
-import { ApplicationError, SessionUser, UserProfile } from 'aas-core';
+import { ApplicationError, SessionUser, UserProfile, UserRole } from 'aas-core';
 import { ProfileForm } from './profile-form';
 import { createSpyObj } from '../../../../test/mocks';
 import { AuthService } from '../auth.service';
@@ -33,7 +33,7 @@ describe('ProfileForm', () => {
             user: signal<SessionUser | null>({
                 id: 'john.doe@email.com',
                 name: 'John',
-                role: 'viewer',
+                role: UserRole.user,
                 client_id: 'client-123',
             }),
         });

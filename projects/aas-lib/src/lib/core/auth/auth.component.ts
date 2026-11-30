@@ -12,10 +12,11 @@ import { NgbDropdown, NgbDropdownMenu, NgbDropdownToggle } from '@ng-bootstrap/n
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { Router } from '@angular/router';
 import { TranslateDirective } from '@ngx-translate/core';
-import { AASEndpointAuth } from 'aas-core';
+import { AASEndpointAuth, UserRole } from 'aas-core';
 import { NotifyService } from '../notify/notify.service';
 import { AuthService } from './auth.service';
 import { EndpointAuthForm } from './endpoint-auth-form/endpoint-auth-form';
+import { UserRightsData, UserRightsForm } from './user-rights-form/user-rights-form';
 
 @Component({
     selector: 'fhg-auth',
@@ -32,6 +33,10 @@ export class AuthComponent {
     public readonly isAuthenticated = this.auth.isAuthenticated;
 
     public readonly userName = this.auth.name;
+
+    public readonly role = this.auth.role;
+
+    public readonly adminRole = UserRole.admin;
 
     public logout(): Observable<void> {
         return this.auth.logout().pipe(
@@ -56,6 +61,21 @@ export class AuthComponent {
                         }),
                     ),
                     catchError(error => of(this.notify.error(error))),
+                ),
+            ),
+        );
+    }
+
+    public openUserRights(): Observable<void> {
+        const closed: Observable<UserRightsData> = this.modal.open(UserRightsForm, { backdrop: 'static' }).closed;
+        return closed.pipe(
+            mergeMap(data =>
+                this.auth.updateUserRights(data.userId, data.role).pipe(
+                    tap(() => this.notify.info('UserRightsForm.UPDATED', { userId: data.userId })),
+                    catchError(error => {
+                        this.notify.error(error);
+                        return of(void 0);
+                    }),
                 ),
             ),
         );

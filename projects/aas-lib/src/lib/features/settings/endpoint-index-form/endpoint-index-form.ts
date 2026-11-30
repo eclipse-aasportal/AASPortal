@@ -32,7 +32,7 @@ import {
     toArray,
     zip,
 } from 'rxjs';
-import { AASEndpointScheduleType } from 'aas-core';
+import { AASEndpointScheduleType, UserRole } from 'aas-core';
 import { IndexChange } from '../../../shared/services/index-change';
 import { EndpointsApi } from '../../../shared/services/endpoints-api';
 import { PromptDialog } from '../../../core/prompt-dialog/prompt-dialog';
@@ -176,7 +176,7 @@ export class EndpointIndexForm {
         ),
     );
 
-    public readonly isAdmin = computed(() => this.auth.role() === 'admin');
+    public readonly isAdmin = computed(() => this.auth.role() === UserRole.admin);
 
     public close(): void {
         this.activeModal.close();

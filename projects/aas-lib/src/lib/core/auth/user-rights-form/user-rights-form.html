@@ -1,0 +1,34 @@
+<form novalidate (submit)="submit($event)">
+    <div class="modal-header">
+        <h4 class="modal-title text-info">
+            <i class="bi bi-person-gear"></i>
+            <span class="ms-2" translate="UserRightsForm.CAPTION"></span>
+        </h4>
+        <button type="button" class="btn-close" aria-label="Close" (click)="cancel()"></button>
+    </div>
+    <div class="modal-body">
+        <label class="form-label" for="AID_USER_RIGHTS_EMAIL" translate="UserRightsForm.EMAIL"></label>
+        <input type="email" id="AID_USER_RIGHTS_EMAIL" class="form-control" [formField]="form.userId" />
+        <fhg-form-error [field]="form.userId()"></fhg-form-error>
+        <label class="form-label mt-2" for="AID_USER_RIGHTS_ROLE" translate="UserRightsForm.ROLE"></label>
+        <select id="AID_USER_RIGHTS_ROLE" class="form-select" [formField]="form.role">
+            @for (role of roles; track role) {
+                <option [value]="role">{{ 'UserRole.' + role | translate }}</option>
+            }
+        </select>
+    </div>
+    <div class="modal-footer">
+        <button
+            type="submit"
+            class="btn btn-primary"
+            [disabled]="form().invalid()"
+            translate="UserRightsForm.OK"
+        ></button>
+        <button
+            type="button"
+            class="btn btn-outline-secondary"
+            (click)="cancel()"
+            translate="UserRightsForm.CANCEL"
+        ></button>
+    </div>
+</form>

@@ -20,6 +20,7 @@ import { IndexChange } from '../../../shared/services/index-change';
 import { EndpointsApi } from '../../../shared/services/endpoints-api';
 import { PromptDialog } from '../../../core/prompt-dialog/prompt-dialog';
 import { AuthService } from '../../../core/auth/auth.service';
+import { UserRole } from 'aas-core';
 
 describe('EndpointIndexForm', () => {
     let fixture: ComponentFixture<EndpointIndexForm>;
@@ -72,7 +73,7 @@ describe('EndpointIndexForm', () => {
             });
         });
 
-        auth = createSpyObj<AuthService>([], { role: signal('admin') });
+        auth = createSpyObj<AuthService>([], { role: signal(UserRole.admin) });
         activeModal = createSpyObj<NgbActiveModal>(['close']);
         modal = createSpyObj<NgbModal>(['open']);
         api = createSpyObj<EndpointsApi>(['getEndpoints', 'getDocumentCount']);

@@ -16,6 +16,7 @@ import { SessionData } from 'express-session';
 import { SessionDataDocument, MongoDbSessionStore } from './mongo-db-session-store.js';
 import { createSpyObj } from '../../test/mocks.js';
 import { Variable } from '../variable.js';
+import { UserRole } from 'aas-core';
 
 vi.mock(import('mongoose'), () => {
     return {
@@ -105,7 +106,7 @@ describe('MongoDbSessionStore', () => {
                 refresh_token: 'refresh_token',
                 expires_at: 1234567890,
                 name: 'John Doe',
-                role: 'viewer',
+                role: UserRole.user,
             };
 
             const doc = createSpyObj<SessionDataDocument>(['toObject'], {
@@ -155,7 +156,7 @@ describe('MongoDbSessionStore', () => {
                 },
                 user_id: 'user-id',
                 name: 'John Doe',
-                role: 'viewer',
+                role: UserRole.user,
                 state: 'state',
                 code_verifier: 'code_verifier',
                 endpoints: [],
@@ -197,7 +198,7 @@ describe('MongoDbSessionStore', () => {
                 },
                 user_id: 'user-id',
                 name: 'John Doe',
-                role: 'viewer',
+                role: UserRole.user,
                 state: 'state',
                 code_verifier: 'code_verifier',
                 endpoints: [],
@@ -216,7 +217,7 @@ describe('MongoDbSessionStore', () => {
                 },
                 user_id: 'user-id',
                 name: 'John Doe',
-                role: 'viewer',
+                role: UserRole.user,
                 state: 'old-state',
                 code_verifier: 'old-code_verifier',
                 endpoints: [],
@@ -262,7 +263,7 @@ describe('MongoDbSessionStore', () => {
                 },
                 user_id: 'user-id',
                 name: 'John Doe',
-                role: 'viewer',
+                role: UserRole.user,
                 state: 'state',
                 code_verifier: 'code_verifier',
                 endpoints: [],
@@ -346,7 +347,7 @@ describe('MongoDbSessionStore', () => {
                     },
                     user_id: 'user-id-1',
                     name: 'John Doe',
-                    role: 'viewer',
+                    role: UserRole.user,
                     state: 'state-1',
                     code_verifier: 'code_verifier-1',
                     endpoints: [],
@@ -368,7 +369,7 @@ describe('MongoDbSessionStore', () => {
                     },
                     user_id: 'user-id-2',
                     name: 'John Doe',
-                    role: 'viewer',
+                    role: UserRole.user,
                     state: 'state-2',
                     code_verifier: 'code_verifier-2',
                     endpoints: [],

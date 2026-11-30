@@ -6,10 +6,10 @@
  *
  *****************************************************************************/
 
-import { noop } from 'aas-core';
+import { noop, UserRole } from 'aas-core';
 import jwt, { JwtPayload } from 'jsonwebtoken';
 
-export const editorPayload: JwtPayload = { sub: 'john.doe@email.com', name: 'John', role: 'viewer' };
+export const editorPayload: JwtPayload = { sub: 'john.doe@email.com', name: 'John', role: UserRole.user };
 
 export function getToken(name?: string): string {
     noop(name);
