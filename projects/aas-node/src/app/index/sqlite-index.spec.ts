@@ -10,9 +10,9 @@ import 'reflect-metadata';
 import { container } from 'tsyringe';
 import { afterEach, beforeEach, describe, expect, it, Mocked } from 'vitest';
 import { AASDocument, AASEndpoint } from 'aas-core';
-import { LOGGER, Logger } from 'aas-package';
+import { createEndpoint as createIpcEndpoint, LOGGER, Logger } from 'aas-package';
 import { createSpyObj } from '../../test/mocks.js';
-import { SqliteConnectionProvider } from '../sqlite-connection-provider.js';
+import { SQLITE_HOST_DISABLED, SqliteConnectionProvider } from '../sqlite-connection-provider.js';
 import { Variable } from '../variable.js';
 import { SqliteIndex } from './sqlite-index.js';
 
@@ -66,6 +66,21 @@ describe('SqliteIndex', () => {
 
     it('should be created', () => {
         expect(index).toBeTruthy();
+    });
+
+    it('lets scanner connections use the existing SQLite host', async () => {
+        await index.insertEndpoint(createEndpoint());
+        container.registerInstance(SQLITE_HOST_DISABLED, true);
+        const scannerConnection = new SqliteConnectionProvider();
+        try {
+            const client = await scannerConnection.getClient(':memory:', createIpcEndpoint('aas-index'));
+            await expect(client.get<{ count: number }>('SELECT COUNT(*) AS count FROM endpoints')).resolves.toEqual({
+                count: 1,
+            });
+        } finally {
+            await scannerConnection.dispose();
+            container.reset();
+        }
     });
 
     it('stores, updates, and deletes endpoints', async () => {

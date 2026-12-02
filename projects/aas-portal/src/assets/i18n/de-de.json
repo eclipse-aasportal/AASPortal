@@ -499,10 +499,10 @@
     },
     "UserRightsForm": {
         "CAPTION": "Benutzerrechte",
-        "EMAIL": "E-Mail",
+        "EMAIL": "Anwender-ID (E-Mail)",
         "EMAIL_REQUIRED": "E-Mail erforderlich.",
         "INVALID_EMAIL": "Keine gültige E-Mail.",
-        "ROLE": "Benutzerrecht",
+        "ROLE": "Rolle",
         "OK": "OK",
         "CANCEL": "Abbrechen",
         "UPDATED": "Die Benutzerrechte für {{userId}} wurden aktualisiert."

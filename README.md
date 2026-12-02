@@ -186,6 +186,7 @@ HOST_URL=
 REDIRECT_URI=
 
 LOG_LEVEL=Info
+# Maximum number of concurrent scanner processes.
 MAX_WORKERS=2
 SCAN_ENDPOINT_TIMEOUT=3600000
 

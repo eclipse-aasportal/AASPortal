@@ -24,7 +24,7 @@ import {
 } from 'tsoa';
 import express from 'express';
 
-import { UpdateIndexStatus, ApplicationError, AASEndpointAuth, type AASEndpoint } from 'aas-core';
+import { ApplicationError, AASEndpointAuth, type AASEndpoint } from 'aas-core';
 import { decodeBase64Url } from 'aas-package';
 
 import { EndpointProvider } from '../provider/endpoint-provider.js';
@@ -128,27 +128,27 @@ export class EndpointsController extends Controller {
         await this.provider.deleteEndpoint(decodeBase64Url(name));
     }
 
-    /**
-     * @summary Starts a scan of the endpoint with the specified name.
-     * @param name The endpoint name (Base64-URL encoded).
-     */
-    @Put('{name}/start-scan')
-    @Security('oauth2', ['admin'])
-    @OperationId('StartEndpointScan')
-    public async startEndpointScan(@Path() name: string): Promise<void> {
-        await this.provider.startEndpointScan(decodeBase64Url(name));
-    }
+    // /**
+    //  * @summary Starts a scan of the endpoint with the specified name.
+    //  * @param name The endpoint name (Base64-URL encoded).
+    //  */
+    // @Put('{name}/start-scan')
+    // @Security('oauth2', ['admin'])
+    // @OperationId('StartEndpointScan')
+    // public async startEndpointScan(@Path() name: string): Promise<void> {
+    //     await this.provider.startEndpointScan(decodeBase64Url(name));
+    // }
 
-    /**
-     * @summary Cancels a running scan of the endpoint with the specified name.
-     * @param name The endpoint name (Base64-URL encoded).
-     */
-    @Put('{name}/cancel-scan')
-    @Security('oauth2', ['admin'])
-    @OperationId('CancelEndpointScan')
-    public async cancelEndpointScan(@Path() name: string): Promise<void> {
-        await this.provider.cancelEndpointScan(decodeBase64Url(name));
-    }
+    // /**
+    //  * @summary Cancels a running scan of the endpoint with the specified name.
+    //  * @param name The endpoint name (Base64-URL encoded).
+    //  */
+    // @Put('{name}/cancel-scan')
+    // @Security('oauth2', ['admin'])
+    // @OperationId('CancelEndpointScan')
+    // public async cancelEndpointScan(@Path() name: string): Promise<void> {
+    //     await this.provider.cancelEndpointScan(decodeBase64Url(name));
+    // }
 
     /**
      * @summary Gets the authentication information for all endpoints of the current authenticated user.
@@ -197,14 +197,14 @@ export class EndpointsController extends Controller {
         }
     }
 
-    /**
-     * Gets the scan status of the AAS endpoint with the specified name.
-     * @param name The name of the AAS endpoint.
-     * @returns The scan status of the AAS endpoint.
-     */
-    @Get('{name}/status')
-    @OperationId('GetUpdateStatus')
-    public async getUpdateStatus(@Path() name: string): Promise<UpdateIndexStatus> {
-        return this.provider.getUpdateStatus(decodeBase64Url(name));
-    }
+    // /**
+    //  * Gets the scan status of the AAS endpoint with the specified name.
+    //  * @param name The name of the AAS endpoint.
+    //  * @returns The scan status of the AAS endpoint.
+    //  */
+    // @Get('{name}/status')
+    // @OperationId('GetUpdateStatus')
+    // public async getUpdateStatus(@Path() name: string): Promise<UpdateIndexStatus> {
+    //     return this.provider.getUpdateStatus(decodeBase64Url(name));
+    // }
 }

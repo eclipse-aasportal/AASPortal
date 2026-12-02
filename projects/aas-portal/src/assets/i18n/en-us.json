@@ -505,10 +505,10 @@
     },
     "UserRightsForm": {
         "CAPTION": "User rights",
-        "EMAIL": "Email",
-        "EMAIL_REQUIRED": "Email is required.",
+        "EMAIL": "User ID (e-mail)",
+        "EMAIL_REQUIRED": "E-mail is required.",
         "INVALID_EMAIL": "Not a valid email.",
-        "ROLE": "User role",
+        "ROLE": "Role",
         "OK": "OK",
         "CANCEL": "Cancel",
         "UPDATED": "User rights for {{userId}} have been updated."

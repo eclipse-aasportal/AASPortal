@@ -7,8 +7,9 @@
  *****************************************************************************/
 
 import 'reflect-metadata';
+import os from 'os';
 import { container, instanceCachingFactory } from 'tsyringe';
-import { createEndpoint, LogClient, LOGGER } from 'aas-package';
+import { createEndpoint, LogClient, LOGGER, startSqliteHost } from 'aas-package';
 import { Variable } from './variable.js';
 import { IDENTITY_PROVIDER } from './auth/identity-provider-client.js';
 import { COOKIE_STORE } from './cookie-storage/cookie-store.js';
@@ -27,77 +28,96 @@ import { OidcClient } from './auth/oidc-client.js';
 import { IdentityProvider } from './auth/identity-provider.js';
 import { MongoDBCookieStore } from './cookie-storage/mongo-db-cookie-store.js';
 import { SqliteCookieStore } from './cookie-storage/sqlite-cookie-store.js';
-import { EndpointProvider } from './provider/endpoint-provider.js';
 import { MdbIndex } from './index/mdb-index.js';
 import { SqliteIndex } from './index/sqlite-index.js';
+import cluster from 'cluster';
 
-container.register(LOGGER, { useValue: new LogClient(createEndpoint('aas-node-log'), true) });
+if (cluster.isPrimary) {
+    container.register(LOGGER, { useValue: new LogClient(createEndpoint('aas-node-log'), true) });
 
-container.register(COOKIE_STORE, {
-    useFactory: instanceCachingFactory(c => {
-        const value = c.resolve(Variable).COOKIE_STORE;
-        if (value.startsWith('mongodb:')) {
-            return c.resolve(MongoDBCookieStore);
-        }
+    const logger = container.resolve(LOGGER);
+    const variable = container.resolve(Variable);
+    startSqliteHost()
 
-        return c.resolve(SqliteCookieStore);
-    }),
-});
+    const numCPUs = os.cpus().length;
+    logger.info(`Master process PID: ${process.pid}`);
+    logger.info(`Forking ${numCPUs} workers...`);
 
-container.register(IDENTITY_PROVIDER, {
-    useFactory: instanceCachingFactory(c => {
-        const value = c.resolve(Variable).IDENTITY_PROVIDER;
-        if (value.startsWith('https:') || value.startsWith('http:')) {
-            return c.resolve(OidcClient);
-        }
+    for (let i = 0; i < numCPUs; i++) {
+        cluster.fork();
+    }
 
-        return c.resolve(IdentityProvider);
-    }),
-});
+    cluster.on('exit', (worker, code, signal) => {
+        logger.warning(`Worker ${worker.process.pid} died. Forking a new worker...`);
+        cluster.fork();
+    });
+} else {
+    container.register(LOGGER, { useValue: new LogClient(createEndpoint('aas-node-log')) });
+    container.register(COOKIE_STORE, {
+        useFactory: instanceCachingFactory(c => {
+            const value = c.resolve(Variable).COOKIE_STORE;
+            if (value.startsWith('mongodb:')) {
+                return c.resolve(MongoDBCookieStore);
+            }
 
-container.register(SESSION_STORE, {
-    useFactory: instanceCachingFactory(c => {
-        const url = c.resolve(Variable).SESSION_STORE;
-        if (url?.startsWith('mongodb:')) {
-            return c.resolve(MongoDbSessionStore);
-        }
+            return c.resolve(SqliteCookieStore);
+        }),
+    });
 
-        return c.resolve(SqliteSessionStore);
-    }),
-});
+    container.register(IDENTITY_PROVIDER, {
+        useFactory: instanceCachingFactory(c => {
+            const value = c.resolve(Variable).IDENTITY_PROVIDER;
+            if (value.startsWith('https:') || value.startsWith('http:')) {
+                return c.resolve(OidcClient);
+            }
 
-container.register(USER_RIGHTS_STORE, {
-    useFactory: instanceCachingFactory(c => {
-        const variable = c.resolve(Variable);
-        if (variable.USER_RIGHTS_STORE.startsWith('mongodb:')) {
-            return c.resolve(MongoDBUserRightsStore);
-        }
+            return c.resolve(IdentityProvider);
+        }),
+    });
 
-        return c.resolve(SqliteUserRightsStore);
-    }),
-});
+    container.register(SESSION_STORE, {
+        useFactory: instanceCachingFactory(c => {
+            const url = c.resolve(Variable).SESSION_STORE;
+            if (url?.startsWith('mongodb:')) {
+                return c.resolve(MongoDbSessionStore);
+            }
 
-container.register(USER_STORE, {
-    useFactory: instanceCachingFactory(c => {
-        const variable = c.resolve(Variable);
-        if (variable.USER_STORE.startsWith('mongodb:')) {
-            return c.resolve(MongoDBUserStore);
-        }
+            return c.resolve(SqliteSessionStore);
+        }),
+    });
 
-        return c.resolve(SqliteUserStore);
-    }),
-});
+    container.register(USER_RIGHTS_STORE, {
+        useFactory: instanceCachingFactory(c => {
+            const variable = c.resolve(Variable);
+            if (variable.USER_RIGHTS_STORE.startsWith('mongodb:')) {
+                return c.resolve(MongoDBUserRightsStore);
+            }
 
-container.register(AAS_INDEX, {
-    useFactory: instanceCachingFactory(c => {
-        const url = c.resolve(Variable).AAS_INDEX.toLocaleLowerCase();
-        if (url.startsWith('mysql:')) {
-            return c.resolve(MdbIndex);
-        }
+            return c.resolve(SqliteUserRightsStore);
+        }),
+    });
 
-        return c.resolve(SqliteIndex);
-    }),
-});
+    container.register(USER_STORE, {
+        useFactory: instanceCachingFactory(c => {
+            const variable = c.resolve(Variable);
+            if (variable.USER_STORE.startsWith('mongodb:')) {
+                return c.resolve(MongoDBUserStore);
+            }
 
-container.resolve(WSNode);
-container.resolve(EndpointProvider);
+            return c.resolve(SqliteUserStore);
+        }),
+    });
+
+    container.register(AAS_INDEX, {
+        useFactory: instanceCachingFactory(c => {
+            const url = c.resolve(Variable).AAS_INDEX.toLocaleLowerCase();
+            if (url.startsWith('mysql:')) {
+                return c.resolve(MdbIndex);
+            }
+
+            return c.resolve(SqliteIndex);
+        }),
+    });
+
+    container.resolve(WSNode);
+}

@@ -7,7 +7,6 @@
  *****************************************************************************/
 
 import { container, singleton } from 'tsyringe';
-import { parentPort } from 'worker_threads';
 import { CommandData, EventData, LOGGER } from 'aas-package';
 import { AASDocument, AASEndpoint } from 'aas-core';
 
@@ -26,14 +25,10 @@ export class ScanApp {
     private readonly controller: ScanController = new ScanController();
 
     public constructor() {
-        parentPort?.on('message', this.parentPortOnMessage);
+        process.on('message', this.processOnMessage);
     }
 
-    private readonly parentPortOnMessage = async (data: CommandData): Promise<void> => {
-        if (parentPort === null) {
-            return;
-        }
-
+    private readonly processOnMessage = async (data: CommandData): Promise<void> => {
         try {
             if (data.name === 'ScanEndpoint') {
                 const endpoint = data.args.endpoint as AASEndpoint;
@@ -91,7 +86,7 @@ export class ScanApp {
             args: { taskId: this.taskId, endpoint: this.endpoint, start: this.start },
         };
 
-        parentPort?.postMessage(data);
+        process.send?.(data);
     }
 
     private readonly postUpdate = (document: AASDocument): void => {
@@ -101,7 +96,7 @@ export class ScanApp {
             args: { taskId: this.taskId, endpoint: this.endpoint, document: document, start: this.start },
         };
 
-        parentPort?.postMessage(data);
+        process.send?.(data);
         this.logger.info(`Document ${document.idShort} (${document.id}) updated in endpoint ${this.endpoint}.`);
     };
 
@@ -112,7 +107,7 @@ export class ScanApp {
             args: { taskId: this.taskId, endpoint: this.endpoint, document: document, start: this.start },
         };
 
-        parentPort?.postMessage(data);
+        process.send?.(data);
         this.logger.info(`Document ${document.idShort} (${document.id}) removed from endpoint ${this.endpoint}.`);
     };
 
@@ -123,7 +118,7 @@ export class ScanApp {
             args: { taskId: this.taskId, endpoint: this.endpoint, document: document, start: this.start },
         };
 
-        parentPort?.postMessage(data);
+        process.send?.(data);
         this.logger.info(`Document ${document.idShort} (${document.id}) added to endpoint ${this.endpoint}.`);
     };
 
@@ -141,7 +136,7 @@ export class ScanApp {
             },
         };
 
-        parentPort?.postMessage(data);
+        process.send?.(data);
     };
 
     private postEnd(): void {
@@ -151,6 +146,6 @@ export class ScanApp {
             args: { taskId: this.taskId, endpoint: this.endpoint, start: this.start },
         };
 
-        parentPort?.postMessage(data);
+        process.send?.(data);
     }
 }

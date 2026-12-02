@@ -9,7 +9,7 @@
 import 'reflect-metadata';
 import { EventEmitter } from 'events';
 import { container } from 'tsyringe';
-import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AASDocument, AASEndpoint } from 'aas-core';
 import { LOGGER, Logger } from 'aas-package';
 
@@ -20,22 +20,24 @@ import { EndpointScanFactory } from './endpoint-scan-factory.js';
 import { ScanApp } from './scan-app.js';
 import { AAS_INDEX } from '../index/aas-index.js';
 
-const { parentPort } = vi.hoisted(() => ({
-    parentPort: {
-        on: vi.fn(),
-        postMessage: vi.fn(),
-    },
-}));
-
-vi.mock('worker_threads', () => ({ parentPort }));
-
 describe('ScanApp', () => {
     let factory: ReturnType<typeof createSpyObj<EndpointScanFactory>>;
+    let messageHandler: (data: unknown) => Promise<void>;
+    let send: ReturnType<typeof vi.fn>;
 
     beforeEach(() => {
         container.clearInstances();
         vi.clearAllMocks();
         vi.spyOn(Date, 'now').mockReturnValue(1234567890);
+        vi.spyOn(process, 'on').mockImplementation((event, handler) => {
+            if (event === 'message') {
+                messageHandler = handler as typeof messageHandler;
+            }
+
+            return process;
+        });
+        send = vi.fn();
+        vi.stubGlobal('process', Object.assign(Object.create(process), { send }));
         factory = createSpyObj<EndpointScanFactory>(['create']);
         container.registerInstance(LOGGER, createSpyObj<Logger>(['info', 'warning', 'error']));
         container.registerInstance(AAS_INDEX, createSpyObj<AASIndex>([]));
@@ -43,10 +45,9 @@ describe('ScanApp', () => {
         container.registerSingleton(ScanApp, ScanApp);
     });
 
-    afterAll(() => {
+    afterEach(() => {
         vi.restoreAllMocks();
-        vi.resetAllMocks();
-        vi.clearAllMocks();
+        vi.unstubAllGlobals();
     });
 
     it('posts update events with active scan metadata', async () => {
@@ -59,16 +60,13 @@ describe('ScanApp', () => {
         factory.create.mockReturnValue(scanner as EndpointScan);
         container.resolve(ScanApp);
 
-        const handler = parentPort.on.mock.calls.find(([event]) => event === 'message')?.[1] as (
-            data: unknown,
-        ) => Promise<void>;
-        await handler({
+        await messageHandler({
             type: 'command',
             name: 'ScanEndpoint',
             args: { taskId: 42, endpoint },
         });
 
-        expect(parentPort.postMessage).toHaveBeenCalledWith(
+        expect(send).toHaveBeenCalledWith(
             expect.objectContaining({
                 name: 'Updated',
                 args: { taskId: 42, endpoint: endpoint.name, document, start: 1234567890 },

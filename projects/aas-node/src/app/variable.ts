@@ -76,7 +76,7 @@ export class Variable {
     /** The logging level. */
     public readonly LOG_LEVEL: LogLevel = (process.env.LOG_LEVEL as LogLevel) ?? 'Info';
 
-    /** The number of worker threads. */
+    /** The maximum number of scanner processes. */
     public readonly MAX_WORKERS: number = process.env.MAX_WORKERS ? Number(process.env.MAX_WORKERS) : 2;
 
     /** The time before a new endpoint scan starts (default 1 hour = 3,600,00 ms).*/
