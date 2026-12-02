@@ -6,7 +6,6 @@
  *
  *****************************************************************************/
 
-import { DatabaseSync } from 'node:sqlite';
 import { isMainThread } from 'worker_threads';
 import path from 'path';
 import { singleton, Disposable, container } from 'tsyringe';
@@ -16,20 +15,7 @@ import { Variable } from './variable.js';
 @singleton()
 export class SqliteConnectionProvider implements Disposable {
     private readonly variable = container.resolve(Variable);
-    private readonly connections: Map<string, DatabaseSync> = new Map();
     private readonly clients = new Map<string, Promise<{ client: SqliteClient; stop?: () => Promise<void> }>>();
-
-    public getConnection(url: string): DatabaseSync {
-        const file = this.resolveFile(url);
-        let db = this.connections.get(file);
-        if (!db) {
-            db = new DatabaseSync(file, { timeout: 5000 });
-            db.exec('PRAGMA journal_mode = WAL');
-            this.connections.set(file, db);
-        }
-
-        return db;
-    }
 
     public getClient(url: string, endpoint: string): Promise<SqliteClient> {
         const file = this.resolveFile(url);
@@ -58,12 +44,7 @@ export class SqliteConnectionProvider implements Disposable {
             await connection.stop?.();
         }
 
-        for (const connection of this.connections.values()) {
-            connection.close();
-        }
-
         this.clients.clear();
-        this.connections.clear();
     }
 
     private async createClient(
