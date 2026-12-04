@@ -8,8 +8,10 @@
 
 import 'reflect-metadata';
 import os from 'os';
+import path from 'path';
 import { container, instanceCachingFactory } from 'tsyringe';
-import { createEndpoint, LogClient, LOGGER, startSqliteHost } from 'aas-package';
+import cluster from 'cluster';
+import { LogClient, LOGGER, SqliteClientProvider, SqliteHostProvider } from 'aas-package';
 import { Variable } from './variable.js';
 import { IDENTITY_PROVIDER } from './auth/identity-provider-client.js';
 import { COOKIE_STORE } from './cookie-storage/cookie-store.js';
@@ -30,40 +32,59 @@ import { MongoDBCookieStore } from './cookie-storage/mongo-db-cookie-store.js';
 import { SqliteCookieStore } from './cookie-storage/sqlite-cookie-store.js';
 import { MdbIndex } from './index/mdb-index.js';
 import { SqliteIndex } from './index/sqlite-index.js';
-import cluster from 'cluster';
+import { SCAN_HOST, startScanHost } from './scan/scan-host.js';
+import { SCAN_CLIENT, ScanClient } from './scan/scan-client.js';
+
+function getSqliteDatabaseFiles(variable: Variable): string[] {
+    return [
+        ...new Set(
+            [
+                variable.AAS_INDEX,
+                variable.COOKIE_STORE,
+                variable.SESSION_STORE,
+                variable.USER_STORE,
+                variable.USER_RIGHTS_STORE,
+            ]
+                .filter(value => !value.startsWith('mongodb:'))
+                .map(value =>
+                    value === ':memory:'
+                        ? value
+                        : path.isAbsolute(value)
+                          ? value
+                          : path.join(variable.CONTENT_ROOT, value),
+                ),
+        ),
+    ];
+}
 
 if (cluster.isPrimary) {
-    container.register(LOGGER, { useValue: new LogClient(createEndpoint('aas-node-log'), true) });
+    container.register(LOGGER, { useValue: new LogClient('aas-node-log', true) });
+    container.registerSingleton(SqliteHostProvider);
+    const host = await startScanHost();
+    container.register(SCAN_HOST, { useValue: host });
 
     const logger = container.resolve(LOGGER);
     const variable = container.resolve(Variable);
-    startSqliteHost()
+    const hostProvider = container.resolve(SqliteHostProvider);
 
-    const numCPUs = os.cpus().length;
-    logger.info(`Master process PID: ${process.pid}`);
-    logger.info(`Forking ${numCPUs} workers...`);
+    const dbFiles = getSqliteDatabaseFiles(variable);
+    if (dbFiles.length > 0) {
+        await Promise.all(dbFiles.map(value => hostProvider.getHost(value)));
+    }
 
-    for (let i = 0; i < numCPUs; i++) {
+    const numWorkers = Math.max(2, os.cpus().length - 2 - dbFiles.length);
+    logger.info(`Master process PID: ${process.pid}, forking ${numWorkers} workers...`);
+    for (let i = 0; i < numWorkers; i++) {
         cluster.fork();
     }
 
     cluster.on('exit', (worker, code, signal) => {
-        logger.warning(`Worker ${worker.process.pid} died. Forking a new worker...`);
+        logger.warning(`Worker ${worker.process.pid} died, code: ${code}, signal: ${signal}. Forking a new worker...`);
         cluster.fork();
     });
 } else {
-    container.register(LOGGER, { useValue: new LogClient(createEndpoint('aas-node-log')) });
-    container.register(COOKIE_STORE, {
-        useFactory: instanceCachingFactory(c => {
-            const value = c.resolve(Variable).COOKIE_STORE;
-            if (value.startsWith('mongodb:')) {
-                return c.resolve(MongoDBCookieStore);
-            }
-
-            return c.resolve(SqliteCookieStore);
-        }),
-    });
-
+    container.register(LOGGER, { useValue: new LogClient('aas-node-log') });
+    container.registerSingleton(SqliteClientProvider);
     container.register(IDENTITY_PROVIDER, {
         useFactory: instanceCachingFactory(c => {
             const value = c.resolve(Variable).IDENTITY_PROVIDER;
@@ -72,6 +93,17 @@ if (cluster.isPrimary) {
             }
 
             return c.resolve(IdentityProvider);
+        }),
+    });
+
+    container.register(COOKIE_STORE, {
+        useFactory: instanceCachingFactory(c => {
+            const value = c.resolve(Variable).COOKIE_STORE;
+            if (value.startsWith('mongodb:')) {
+                return c.resolve(MongoDBCookieStore);
+            }
+
+            return c.resolve(SqliteCookieStore);
         }),
     });
 
@@ -118,6 +150,9 @@ if (cluster.isPrimary) {
             return c.resolve(SqliteIndex);
         }),
     });
+
+    const scanClient = await ScanClient.connect();
+    container.register(SCAN_CLIENT, { useValue: scanClient });
 
     container.resolve(WSNode);
 }

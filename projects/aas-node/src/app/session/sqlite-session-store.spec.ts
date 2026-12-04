@@ -9,12 +9,11 @@
 import 'reflect-metadata';
 import { beforeEach, afterEach, describe, it, expect, vi, Mock, Mocked } from 'vitest';
 import { DatabaseSync } from 'node:sqlite';
-import { LOGGER, Logger, SqliteClient } from 'aas-package';
+import { LOGGER, Logger, SqliteClient, SqliteClientProvider } from 'aas-package';
 import { container } from 'tsyringe';
 import { SessionData } from 'express-session';
 
 import { SqliteSessionStore } from './sqlite-session-store.js';
-import { SqliteConnectionProvider } from '../sqlite-connection-provider.js';
 import { Variable } from '../variable.js';
 import { createSpyObj } from '../../test/mocks.js';
 import { UserRole } from 'aas-core';
@@ -22,14 +21,14 @@ import { UserRole } from 'aas-core';
 describe('SqliteSessionStore', () => {
     let store: SqliteSessionStore;
     let logger: Mocked<Logger>;
-    let connectionProvider: Mocked<SqliteConnectionProvider>;
+    let connectionProvider: Mocked<SqliteClientProvider>;
     let variable: Mocked<Variable>;
     let db: DatabaseSync;
     let client: Mocked<SqliteClient>;
 
     beforeEach(async () => {
         logger = createSpyObj<Logger>(['info', 'warning', 'error']);
-        connectionProvider = createSpyObj<SqliteConnectionProvider>(['getClient']);
+        connectionProvider = createSpyObj<SqliteClientProvider>(['getClient']);
         variable = createSpyObj<Variable>([], { SESSION_TTL: 86400, SESSION_STORE: ':memory:' });
 
         db = new DatabaseSync(':memory:');
@@ -56,7 +55,7 @@ describe('SqliteSessionStore', () => {
 
         container.clearInstances();
         container.registerInstance(LOGGER, logger);
-        container.registerInstance(SqliteConnectionProvider, connectionProvider);
+        container.registerInstance(SqliteClientProvider, connectionProvider);
         container.registerInstance(Variable, variable);
         container.registerSingleton(SqliteSessionStore);
         store = container.resolve(SqliteSessionStore);

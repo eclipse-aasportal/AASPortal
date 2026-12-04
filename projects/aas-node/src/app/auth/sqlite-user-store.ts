@@ -7,10 +7,9 @@
  *****************************************************************************/
 
 import { container } from 'tsyringe';
-import { createEndpoint, LOGGER, Logger, SqliteClient } from 'aas-package';
+import { LOGGER, Logger, SqliteClient, SqliteClientProvider } from 'aas-package';
 
 import { UserData, UserStore } from './user-store.js';
-import { SqliteConnectionProvider } from '../sqlite-connection-provider.js';
 import { Variable } from '../variable.js';
 
 const initDatabase = `
@@ -28,7 +27,7 @@ const deleteUserSql = 'DELETE FROM users WHERE id = ?';
 
 export class SqliteUserStore extends UserStore {
     private readonly logger: Logger = container.resolve(LOGGER);
-    private readonly connectionProvider = container.resolve(SqliteConnectionProvider);
+    private readonly connectionProvider = container.resolve(SqliteClientProvider);
     private readonly variable = container.resolve(Variable);
     private readonly db: Promise<SqliteClient>;
 
@@ -36,7 +35,7 @@ export class SqliteUserStore extends UserStore {
         super();
 
         this.db = this.connectionProvider
-            .getClient(this.variable.USER_STORE, createEndpoint('aasportal-users'))
+            .getClient(this.variable.USER_STORE)
             .then(async db => {
                 await db.exec(initDatabase);
                 this.logger.info(`Using SQLite user store "${this.variable.USER_STORE}".`);

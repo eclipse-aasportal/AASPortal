@@ -24,7 +24,6 @@ export class SqliteClient {
         this.socket = socket;
         this.socket.setEncoding('utf8');
         this.rl = readline.createInterface({ input: socket, crlfDelay: Infinity });
-
         this.rl.on('line', line => {
             const res = decode<Response>(line);
             const p = this.pending.get(res.id);

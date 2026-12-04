@@ -12,10 +12,9 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SqliteUserStore } from './sqlite-user-store.js';
-import { SqliteConnectionProvider } from '../sqlite-connection-provider.js';
 import { Variable } from '../variable.js';
 import { createSpyObj } from '../../test/mocks.js';
-import { LOGGER, Logger, SqliteClient } from 'aas-package';
+import { LOGGER, Logger, SqliteClient, SqliteClientProvider } from 'aas-package';
 
 describe('SqliteUserStore', () => {
     let store: SqliteUserStore;
@@ -43,13 +42,13 @@ describe('SqliteUserStore', () => {
             };
         });
 
-        const connectionProvider = createSpyObj<SqliteConnectionProvider>(['getClient']);
+        const connectionProvider = createSpyObj<SqliteClientProvider>(['getClient']);
         connectionProvider.getClient.mockResolvedValue(client);
 
         container.clearInstances();
         container.registerInstance(LOGGER, createSpyObj<Logger>(['error', 'warning', 'info']));
         container.registerInstance(Variable, createSpyObj<Variable>([], { USER_STORE: ':memory:', CONTENT_ROOT: '' }));
-        container.registerInstance(SqliteConnectionProvider, connectionProvider);
+        container.registerInstance(SqliteClientProvider, connectionProvider);
         container.registerSingleton(SqliteUserStore);
 
         store = container.resolve(SqliteUserStore);

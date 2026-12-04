@@ -10,6 +10,7 @@ import EventEmitter from 'node:events';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { LogClient } from './log-client.js';
 import { LogLevel, LogMessage } from './logger.js';
+import { createEndpoint } from '../utilities.js';
 
 const mocks = vi.hoisted(() => ({
     connect: vi.fn(),
@@ -23,6 +24,8 @@ vi.mock('net', () => ({
 vi.mock('./log-host.js', () => ({
     startLogHost: mocks.startLogHost,
 }));
+
+const endpoint = createEndpoint('test-log');
 
 describe('LogClient', () => {
     let socket: EventEmitter & {
@@ -57,7 +60,7 @@ describe('LogClient', () => {
     }
 
     it('buffers messages until connected, then sends newline-delimited messages in order', async () => {
-        const client = new LogClient('/tmp/log.sock');
+        const client = new LogClient('test-log');
         const error = new Error('failed');
         client.info('first\nline');
         client.warning('second');
@@ -66,7 +69,7 @@ describe('LogClient', () => {
 
         socket.emit('connect');
         await vi.waitFor(() => expect(socket.write).toHaveBeenCalledTimes(3));
-        expect(mocks.connect).toHaveBeenCalledWith('/tmp/log.sock');
+        expect(mocks.connect).toHaveBeenCalledWith(endpoint);
         expect(mocks.startLogHost).not.toHaveBeenCalled();
         expect(socket.setEncoding).toHaveBeenCalledWith('utf8');
         expect(messages()).toEqual([
@@ -92,7 +95,7 @@ describe('LogClient', () => {
         { level: 'Error', expected: ['Error'] },
     ])('filters messages at $level level and ignores empty messages', async ({ level, expected }) => {
         vi.stubEnv('LOG_LEVEL', level);
-        const client = new LogClient('/tmp/log.sock');
+        const client = new LogClient('test-log');
         socket.emit('connect');
         await vi.waitFor(() => expect(socket.setEncoding).toHaveBeenCalled());
 
@@ -114,13 +117,13 @@ describe('LogClient', () => {
         const stop = vi.fn().mockResolvedValue(undefined);
         const host = Promise.withResolvers<{ stop: typeof stop }>();
         mocks.startLogHost.mockReturnValue(host.promise);
-        const client = new LogClient('/tmp/log.sock', true);
+        const client = new LogClient('test-log', true);
         client.warning('waiting');
 
-        expect(mocks.startLogHost).toHaveBeenCalledWith('/tmp/log.sock');
+        expect(mocks.startLogHost).toHaveBeenCalledWith(endpoint);
         expect(mocks.connect).not.toHaveBeenCalled();
         host.resolve({ stop });
-        await vi.waitFor(() => expect(mocks.connect).toHaveBeenCalledWith('/tmp/log.sock'));
+        await vi.waitFor(() => expect(mocks.connect).toHaveBeenCalledWith(endpoint));
         socket.emit('connect');
         await vi.waitFor(() => expect(socket.write).toHaveBeenCalledOnce());
         expect(messages()[0]).toMatchObject({ type: 'Warning', text: 'waiting' });

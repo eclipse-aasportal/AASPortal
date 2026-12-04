@@ -10,6 +10,7 @@ import net from 'net';
 import { Logger, LogLevel, LogMessage } from './logger.js';
 import { Disposable } from 'tsyringe';
 import { LogHost, startLogHost } from './log-host.js';
+import { createEndpoint } from '../utilities.js';
 
 const MAX_PENDING = 100;
 
@@ -19,8 +20,8 @@ export class LogClient implements Logger, Disposable {
     private pending: LogMessage[] = [];
     private readonly logLevel = (process.env.LOG_LEVEL as LogLevel) ?? 'Info';
 
-    public constructor(endpoint: string, startHost: boolean = false) {
-        this.connect(endpoint, startHost).then(socket => {
+    public constructor(name: string, startHost: boolean = false) {
+        this.connect(createEndpoint(name), startHost).then(socket => {
             this.socket = socket;
             this.socket.setEncoding('utf8');
 

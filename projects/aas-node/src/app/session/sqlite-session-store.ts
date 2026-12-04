@@ -8,9 +8,8 @@
 
 import session from 'express-session';
 import { container, singleton } from 'tsyringe';
-import { createEndpoint, LOGGER, SqliteClient } from 'aas-package';
+import { LOGGER, SqliteClient, SqliteClientProvider } from 'aas-package';
 
-import { SqliteConnectionProvider } from '../sqlite-connection-provider.js';
 import { isToJson, SessionStore } from './session-store.js';
 
 const initDatabase = `
@@ -39,19 +38,18 @@ const setSessionSql =
 @singleton()
 export class SqliteSessionStore extends SessionStore {
     private readonly logger = container.resolve(LOGGER);
-    private readonly connectionProvider = container.resolve(SqliteConnectionProvider);
+    private readonly connectionProvider = container.resolve(SqliteClientProvider);
     private readonly db: Promise<SqliteClient>;
 
     public constructor() {
         super();
 
-        this.db = this.connectionProvider
-            .getClient(this.variable.SESSION_STORE, createEndpoint('aasportal-users'))
-            .then(async client => {
-                await client.exec(initDatabase);
-                this.logger.info(`Using SQLite session store "${this.variable.SESSION_STORE}"`);
-                return client;
-            });
+        this.db = this.connectionProvider.getClient(this.variable.SESSION_STORE).then(async client => {
+            await client.exec(initDatabase);
+            this.logger.info(`Using SQLite session store "${this.variable.SESSION_STORE}"`);
+            return client;
+        });
+
         void this.db.catch(error => this.logger.error(`Failed to initialize SQLite session store: ${error}`));
     }
 

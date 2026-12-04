@@ -15,7 +15,9 @@ import { noop } from 'aas-core';
 
 const dbPath = process.env.DB_PATH;
 const endpoint = process.env.DB_ENDPOINT;
-if (!dbPath || !endpoint) throw new Error('DB_PATH and DB_ENDPOINT should be set');
+if (!dbPath || !endpoint) {
+    throw new Error('DB_PATH and DB_ENDPOINT should be set');
+}
 
 const isPipe = process.platform === 'win32';
 if (!isPipe && existsSync(endpoint)) {

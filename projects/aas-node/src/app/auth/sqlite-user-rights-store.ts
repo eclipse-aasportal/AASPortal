@@ -8,10 +8,9 @@
 
 import { container } from 'tsyringe';
 import { AASEndpointAuth, ApplicationError, UserRole } from 'aas-core';
-import { createEndpoint, LOGGER, Logger, SqliteClient } from 'aas-package';
+import { LOGGER, Logger, SqliteClient, SqliteClientProvider } from 'aas-package';
 
 import { Rights, UserRightsStore } from './user-rights-store.js';
-import { SqliteConnectionProvider } from '../sqlite-connection-provider.js';
 import { Variable } from '../variable.js';
 import { ERRORS } from '../errors.js';
 
@@ -32,13 +31,13 @@ const deleteUserRightsSql = 'DELETE FROM userRights WHERE id = ?';
 
 export class SqliteUserRightsStore implements UserRightsStore {
     private readonly logger: Logger = container.resolve(LOGGER);
-    private readonly connectionProvider = container.resolve(SqliteConnectionProvider);
+    private readonly connectionProvider = container.resolve(SqliteClientProvider);
     private readonly variable = container.resolve(Variable);
     private readonly db: Promise<SqliteClient>;
 
     public constructor() {
         this.db = this.connectionProvider
-            .getClient(this.variable.USER_RIGHTS_STORE, createEndpoint('aasportal-users'))
+            .getClient(this.variable.USER_RIGHTS_STORE)
             .then(async db => {
                 await db.exec(initDatabase);
                 await this.setupDefaultAdmin(db);

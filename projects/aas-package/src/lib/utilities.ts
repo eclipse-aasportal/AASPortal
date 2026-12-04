@@ -17,7 +17,7 @@ import { HTMLDocumentElement } from './types.js';
 import { AASReader } from './aas-reader.js';
 import { JsonReaderV2 } from './reader/json-reader-v2.js';
 import { JsonReaderV3 } from './reader/json-reader-v3.js';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { tmpdir } from 'node:os';
 
 /**
@@ -236,6 +236,7 @@ export function createJsonReader(data: object, createReferenceToParent: boolean 
  * @param name The base name of the endpoint.
  * @returns The platform-specific endpoint string.
  */
-export function createEndpoint(name: string): string {
+export function createEndpoint(file: string): string {
+    const name = basename(file, '.db');
     return process.platform === 'win32' ? `\\\\.\\pipe\\${name}` : join(tmpdir(), `${name}.sock`);
 }

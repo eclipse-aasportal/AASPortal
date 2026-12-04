@@ -7,10 +7,9 @@
  *****************************************************************************/
 
 import { singleton, container } from 'tsyringe';
-import { createEndpoint, LOGGER, SqliteClient } from 'aas-package';
+import { LOGGER, SqliteClient, SqliteClientProvider } from 'aas-package';
 
 import { CookieStore } from './cookie-store.js';
-import { SqliteConnectionProvider } from '../sqlite-connection-provider.js';
 import { Variable } from '../variable.js';
 
 const initDatabase = `
@@ -30,7 +29,7 @@ const setCookieSql =
 /** A cookie storage implementation backed by native Node.js SQLite. */
 @singleton()
 export class SqliteCookieStore extends CookieStore {
-    private readonly connectionProvider = container.resolve(SqliteConnectionProvider);
+    private readonly connectionProvider = container.resolve(SqliteClientProvider);
     private readonly logger = container.resolve(LOGGER);
     private readonly variable = container.resolve(Variable);
     private readonly db: Promise<SqliteClient>;
@@ -39,7 +38,7 @@ export class SqliteCookieStore extends CookieStore {
         super();
 
         this.db = this.connectionProvider
-            .getClient(this.variable.COOKIE_STORE, createEndpoint('aasportal-users'))
+            .getClient(this.variable.COOKIE_STORE)
             .then(async db => {
                 await db.exec(initDatabase);
                 this.logger.info(`Using SQLite cookie store "${this.variable.COOKIE_STORE}".`);

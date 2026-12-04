@@ -13,6 +13,7 @@ import { AASEndpoint } from 'aas-core';
 import { EndpointClientFactory } from '../client/endpoint-client-factory.js';
 import { Variable } from '../variable.js';
 import { AAS_INDEX } from '../index/aas-index.js';
+import { WSNode } from '../ws-node.js';
 
 @singleton()
 export class EndpointProvider {
@@ -20,6 +21,7 @@ export class EndpointProvider {
     private readonly logger = container.resolve(LOGGER);
     private readonly clientFactory = container.resolve(EndpointClientFactory);
     private readonly index = container.resolve(AAS_INDEX);
+    private readonly socket = container.resolve(WSNode);
 
     /**
      * Gets the number of AAS endpoints.
@@ -61,7 +63,10 @@ export class EndpointProvider {
     public async addEndpoint(endpoint: AASEndpoint): Promise<void> {
         await this.clientFactory.testAsync(endpoint, endpoint.headers);
         await this.index.insertEndpoint(endpoint);
-        /** ToDo: add endpoint event */
+        this.socket.send({
+            type: 'EndpointAdded',
+            endpoint: endpoint,
+        });
     }
 
     /**
@@ -70,7 +75,10 @@ export class EndpointProvider {
      */
     public async updateEndpoint(endpoint: AASEndpoint): Promise<void> {
         await this.index.updateEndpoint(endpoint);
-        /** ToDo: update endpoint event */
+        this.socket.send({
+            type: 'EndpointUpdate',
+            endpoint: endpoint,
+        });
     }
 
     /**
@@ -81,7 +89,10 @@ export class EndpointProvider {
         const endpoint = await this.index.getEndpoint(endpointName);
         if (endpoint) {
             await this.index.deleteEndpoint(endpoint.name);
-            /** ToDo: delete endpoint event */
+            this.socket.send({
+                type: 'EndpointRemoved',
+                endpoint: endpoint,
+            });
         }
     }
 
@@ -92,8 +103,10 @@ export class EndpointProvider {
     public async clearIndex(endpoint?: string): Promise<void> {
         if (endpoint) {
             await this.index.clear(endpoint);
+            this.socket.send({ type: 'Cleared', endpoint });
         } else {
             await this.index.clear();
+            this.socket.send({ type: 'Cleared' });
         }
     }
 }

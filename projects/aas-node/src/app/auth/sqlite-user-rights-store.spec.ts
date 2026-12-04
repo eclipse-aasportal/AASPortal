@@ -12,10 +12,9 @@ import { DatabaseSync } from 'node:sqlite';
 import { container } from 'tsyringe';
 
 import { SqliteUserRightsStore } from './sqlite-user-rights-store.js';
-import { SqliteConnectionProvider } from '../sqlite-connection-provider.js';
 import { Variable } from '../variable.js';
 import { createSpyObj } from '../../test/mocks.js';
-import { Logger, LOGGER, SqliteClient } from 'aas-package';
+import { Logger, LOGGER, SqliteClient, SqliteClientProvider } from 'aas-package';
 import { UserRole } from 'aas-core';
 
 describe('SqliteUserRightsStore', () => {
@@ -43,7 +42,7 @@ describe('SqliteUserRightsStore', () => {
             };
         });
 
-        const connectionProvider = createSpyObj<SqliteConnectionProvider>(['getClient']);
+        const connectionProvider = createSpyObj<SqliteClientProvider>(['getClient']);
         connectionProvider.getClient.mockResolvedValue(client);
 
         container.clearInstances();
@@ -56,7 +55,7 @@ describe('SqliteUserRightsStore', () => {
                 DEFAULT_ADMIN: 'admin@example.com',
             }),
         );
-        container.registerInstance(SqliteConnectionProvider, connectionProvider);
+        container.registerInstance(SqliteClientProvider, connectionProvider);
         container.registerSingleton(SqliteUserRightsStore);
 
         store = container.resolve(SqliteUserRightsStore);

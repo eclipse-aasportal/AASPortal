@@ -8,7 +8,7 @@
 
 import { container, singleton } from 'tsyringe';
 import { nanoid } from 'nanoid';
-import { createEndpoint, LOGGER, SqliteClient, type SqlParam } from 'aas-package';
+import { LOGGER, SqliteClient, SqliteClientProvider, type SqlParam } from 'aas-package';
 import {
     AASEndpoint,
     AASCursor,
@@ -36,7 +36,6 @@ import {
 import { AASIndex, toAbbreviation, toDocumentId } from './aas-index.js';
 import { ERRORS } from '../errors.js';
 import { Variable } from '../variable.js';
-import { SqliteConnectionProvider } from '../sqlite-connection-provider.js';
 import { getWhereClause } from './get-where-clause.js';
 
 const LIMIT = 100;
@@ -157,12 +156,12 @@ END;
 export class SqliteIndex implements AASIndex {
     private readonly logger = container.resolve(LOGGER);
     private readonly variable = container.resolve(Variable);
-    private readonly connectionProvider = container.resolve(SqliteConnectionProvider);
+    private readonly connectionProvider = container.resolve(SqliteClientProvider);
     private readonly db: Promise<SqliteClient>;
 
     public constructor() {
         this.db = this.connectionProvider
-            .getClient(this.variable.AAS_INDEX, createEndpoint('aas-index'))
+            .getClient(this.variable.AAS_INDEX)
             .then(async db => {
                 await db.exec(initDatabase);
                 this.logger.info(`AAS index connected to ${this.variable.AAS_INDEX} (SQLite).`);

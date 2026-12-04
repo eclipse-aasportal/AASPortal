@@ -13,7 +13,7 @@ import { describe, beforeEach, it, expect, Mocked, vi, afterEach } from 'vitest'
 import express, { Express, json, urlencoded } from 'express';
 import request from 'supertest';
 import multer from 'multer';
-import { AASEndpoint, UpdateIndexStatus, AASEndpointAuth, UserRole } from 'aas-core';
+import { AASEndpoint, AASEndpointAuth, UserRole } from 'aas-core';
 
 import { createSpyObj } from '../../test/mocks.js';
 import { RegisterRoutes } from '../routes/routes.js';
@@ -31,14 +31,11 @@ describe('EndpointsController', () => {
     beforeEach(() => {
         provider = createSpyObj<EndpointProvider>([
             'addEndpoint',
-            'cancelEndpointScan',
             'getDocumentCount',
             'getEndpointCount',
             'getEndpointDocumentCount',
             'getEndpoints',
-            'getUpdateStatus',
             'deleteEndpoint',
-            'startEndpointScan',
             'updateEndpoint',
         ]);
 
@@ -134,20 +131,6 @@ describe('EndpointsController', () => {
         expect(provider.deleteEndpoint).toHaveBeenCalledWith('Samples');
     });
 
-    it('PUT: /api/v1/endpoints/{name}/start-scan', async () => {
-        provider.startEndpointScan.mockReturnValue(new Promise<void>(resolve => resolve()));
-        const response = await request(app).put('/api/v1/endpoints/U2FtcGxlcw/start-scan');
-        expect(response.statusCode).toBe(204);
-        expect(provider.startEndpointScan).toHaveBeenCalledWith('Samples');
-    });
-
-    it('PUT: /api/v1/endpoints/{name}/cancel-scan', async () => {
-        provider.cancelEndpointScan.mockResolvedValue(void 0);
-        const response = await request(app).put('/api/v1/endpoints/U2FtcGxlcw/cancel-scan');
-        expect(response.statusCode).toBe(204);
-        expect(provider.cancelEndpointScan).toHaveBeenCalledWith('Samples');
-    });
-
     it('GET: /api/v1/endpoints/auth', async () => {
         const endpointAuth: AASEndpointAuth = {
             name: 'Samples',
@@ -177,14 +160,5 @@ describe('EndpointsController', () => {
         const response = await request(app).patch('/api/v1/endpoints/auth').send([endpointAuth]);
         expect(response.statusCode).toBe(204);
         expect(userRightsStore.update).toHaveBeenCalledWith('john.doe@email.com', { endpoints: [endpointAuth] });
-    });
-
-    it('GET: /api/v1/endpoints/{name}/status', async () => {
-        const endpointStatus: UpdateIndexStatus = { name: 'Samples', status: 'idle' };
-        provider.getUpdateStatus.mockReturnValue(endpointStatus);
-        const response = await request(app).get('/api/v1/endpoints/U2FtcGxlcw/status');
-        expect(response.statusCode).toBe(200);
-        expect(response.body).toEqual(endpointStatus);
-        expect(provider.getUpdateStatus).toHaveBeenCalledWith('Samples');
     });
 });

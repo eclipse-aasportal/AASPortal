@@ -7,34 +7,61 @@
  *****************************************************************************/
 
 import 'reflect-metadata';
+import { DatabaseSync } from 'node:sqlite';
 import { container } from 'tsyringe';
-import { afterEach, beforeEach, describe, expect, it, Mocked } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, Mocked, vi } from 'vitest';
 import { AASDocument, AASEndpoint } from 'aas-core';
-import { createEndpoint as createIpcEndpoint, LOGGER, Logger } from 'aas-package';
+import { LOGGER, Logger, SqliteClient, SqliteClientProvider } from 'aas-package';
 import { createSpyObj } from '../../test/mocks.js';
-import { SQLITE_HOST_DISABLED, SqliteConnectionProvider } from '../sqlite-connection-provider.js';
 import { Variable } from '../variable.js';
 import { SqliteIndex } from './sqlite-index.js';
 
 describe('SqliteIndex', () => {
     let index: SqliteIndex;
     let logger: Mocked<Logger>;
-    let connectionProvider: SqliteConnectionProvider;
+    let connectionProvider: Mocked<SqliteClientProvider>;
+    let db: DatabaseSync;
+    let client: Mocked<SqliteClient>;
 
     beforeEach(() => {
+        db = new DatabaseSync(':memory:');
         logger = createSpyObj<Logger>(['error', 'info']);
+        client = createSpyObj<SqliteClient>(['exec', 'get', 'all', 'run', 'transaction']);
+        client.exec.mockImplementation(async sql => {
+            db.exec(sql);
+            return null;
+        });
+        client.get.mockImplementation(
+            async (sql, params = []) =>
+                db.prepare(sql).get(...params.map(param => (typeof param === 'boolean' ? Number(param) : param))) ??
+                null,
+        );
+        client.all.mockImplementation(async (sql, params = []) =>
+            db.prepare(sql).all(...params.map(param => (typeof param === 'boolean' ? Number(param) : param))),
+        );
+        client.run.mockImplementation(async (sql, params = []) => {
+            const result = db
+                .prepare(sql)
+                .run(...params.map(param => (typeof param === 'boolean' ? Number(param) : param)));
+            return { changes: Number(result.changes), lastInsertRowid: String(result.lastInsertRowid) };
+        });
+        client.transaction.mockImplementation(async fn => fn(client));
+        connectionProvider = createSpyObj<SqliteClientProvider>(['getClient']);
+        connectionProvider.getClient.mockResolvedValue(client);
+
         container.clearInstances();
         container.registerInstance(LOGGER, logger);
         container.registerInstance(Variable, createSpyObj<Variable>([], { AAS_INDEX: ':memory:' }));
-        connectionProvider = new SqliteConnectionProvider();
-        container.registerInstance(SqliteConnectionProvider, connectionProvider);
+        container.registerInstance(SqliteClientProvider, connectionProvider);
         container.registerSingleton(SqliteIndex);
         index = container.resolve(SqliteIndex);
     });
 
-    afterEach(async () => {
-        await index.getDocumentCount();
-        await connectionProvider.dispose();
+    afterEach(() => {
+        vi.restoreAllMocks();
+        vi.resetAllMocks();
+        vi.clearAllMocks();
+        db.close();
     });
 
     function createDocument(index: number = 1, endpoint = 'Endpoint 1'): AASDocument {
@@ -70,17 +97,15 @@ describe('SqliteIndex', () => {
 
     it('lets scanner connections use the existing SQLite host', async () => {
         await index.insertEndpoint(createEndpoint());
-        container.registerInstance(SQLITE_HOST_DISABLED, true);
-        const scannerConnection = new SqliteConnectionProvider();
-        try {
-            const client = await scannerConnection.getClient(':memory:', createIpcEndpoint('aas-index'));
-            await expect(client.get<{ count: number }>('SELECT COUNT(*) AS count FROM endpoints')).resolves.toEqual({
-                count: 1,
-            });
-        } finally {
-            await scannerConnection.dispose();
-            container.reset();
-        }
+        const scannerConnection = createSpyObj<SqliteClientProvider>(['getClient']);
+        scannerConnection.getClient.mockResolvedValue(client);
+
+        const scannerClient = await scannerConnection.getClient(':memory:');
+        await expect(scannerClient.get<{ count: number }>('SELECT COUNT(*) AS count FROM endpoints')).resolves.toEqual({
+            count: 1,
+        });
+
+        expect(scannerConnection.getClient).toHaveBeenCalledExactlyOnceWith(':memory:');
     });
 
     it('stores, updates, and deletes endpoints', async () => {

@@ -28,3 +28,5 @@ export * from './writer/xml-writer-v3.js';
 export * from './sqlite/sqlite-client.js';
 export * from './sqlite/sqlite-protocols.js';
 export * from './sqlite/sqlite-host.js';
+export * from './sqlite/sqlite-host-provider.js';
+export * from './sqlite/sqlite-client-provider.js';
