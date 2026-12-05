@@ -60,8 +60,8 @@ describe('ScanClient', () => {
             const request = decode<Request>(line.trim());
             const response = mocks.responseFor?.(request) ?? {
                 id: request.id,
-                ok: true,
-                result: 'pong',
+                type: 'result',
+                result: request.type === 'ping' ? 'pong' : undefined,
             };
 
             queueMicrotask(() => mocks.lineListener?.(encode(response)));
@@ -76,8 +76,8 @@ describe('ScanClient', () => {
         mocks.lineListener = undefined;
         mocks.responseFor = (request: Request): Response => ({
             id: request.id,
-            ok: true,
-            result: 'pong',
+            type: 'result',
+            result: request.type === 'ping' ? 'pong' : undefined,
         });
         mocks.connect.mockImplementation(() => {
             const socket = createSocket();
@@ -110,11 +110,24 @@ describe('ScanClient', () => {
         expect(decode<Request>(line.trim())).toMatchObject({ id: 1, type: 'ping' });
     });
 
+    it('sends scan requests', async () => {
+        const { client, socket } = await connect();
+
+        await expect(client.scan('https://example.com')).resolves.toBeUndefined();
+
+        const line = socket.write.mock.calls[0][0] as string;
+        expect(decode<Request>(line.trim())).toMatchObject({
+            id: 1,
+            type: 'scan',
+            endpoint: 'https://example.com',
+        });
+    });
+
     it('rejects server errors and preserves their code', async () => {
         const { client } = await connect();
         mocks.responseFor = (request: Request): Response => ({
             id: request.id,
-            ok: false,
+            type: 'error',
             error: { message: 'scan failed', code: 'SCAN_ERROR' },
         });
 
@@ -156,15 +169,28 @@ describe('ScanClient', () => {
 
     it('ignores responses with unknown request ids', async () => {
         const { client, socket } = await connect();
-        mocks.lineListener?.(encode({ id: 999, ok: true, result: 'ignored' }));
+        mocks.lineListener?.(encode({ id: 999, type: 'result', result: 'ignored' }));
 
         socket.write.mockImplementation((line: string) => {
             const request = decode<Request>(line.trim());
-            mocks.lineListener?.(encode({ id: request.id, ok: true, result: 'pong' }));
+            mocks.lineListener?.(encode({ id: request.id, type: 'result', result: 'pong' }));
             return true;
         });
 
         await expect(client.ping()).resolves.toBe('pong');
+    });
+
+    it('ignores scan events', async () => {
+        const { client, socket } = await connect();
+        mocks.lineListener?.(
+            encode({
+                type: 'event',
+                event: { name: 'Progress', args: { progress: 50 } },
+            }),
+        );
+
+        await expect(client.ping()).resolves.toBe('pong');
+        expect(socket.write).toHaveBeenCalledTimes(1);
     });
 
     it('ends the socket when disposed', async () => {

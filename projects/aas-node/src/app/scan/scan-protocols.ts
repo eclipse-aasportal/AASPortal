@@ -6,12 +6,15 @@
  *
  *****************************************************************************/
 
-export type RequestPayload = { type: 'ping' };
+export type RequestPayload =
+    { type: 'ping' } | { type: 'scan'; endpoint: string } | { type: 'cancel'; endpoint: string };
 
 export type Request = RequestPayload & { id: number };
 
 export type Response =
-    { id: number; ok: true; result: unknown } | { id: number; ok: false; error: { message: string; code?: string } };
+    | { id: number; type: 'result'; result: unknown }
+    | { id: number; type: 'error'; error: { message: string; code?: string } }
+    | { type: 'event'; event: { name: string; args: Record<string, unknown> } };
 
 const replacer = (_k: string, v: unknown): unknown => (typeof v === 'bigint' ? { $bigint: v.toString() } : v);
 

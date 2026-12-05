@@ -20,7 +20,7 @@ export const SCAN_HOST: InjectionToken<ScanHost> = Symbol('SCAN_HOST');
 
 export async function startScanHost(): Promise<ScanHost> {
     const endpoint = createEndpoint('aas-scan');
-    const child: ChildProcess = fork(fileURLToPath(new URL('./aas-scan.js', import.meta.url)), {
+    const child: ChildProcess = fork(fileURLToPath(new URL('./scan-server.js', import.meta.url)), {
         env: { ...process.env, SCAN_ENDPOINT: endpoint },
         stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
     });

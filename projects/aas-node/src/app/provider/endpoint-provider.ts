@@ -7,21 +7,19 @@
  *****************************************************************************/
 
 import { container, singleton } from 'tsyringe';
-import { LOGGER } from 'aas-package';
 import { AASEndpoint } from 'aas-core';
 
 import { EndpointClientFactory } from '../client/endpoint-client-factory.js';
-import { Variable } from '../variable.js';
 import { AAS_INDEX } from '../index/aas-index.js';
 import { WSNode } from '../ws-node.js';
+import { SCAN_CLIENT } from '../scan/scan-client.js';
 
 @singleton()
 export class EndpointProvider {
-    private readonly variable = container.resolve(Variable);
-    private readonly logger = container.resolve(LOGGER);
     private readonly clientFactory = container.resolve(EndpointClientFactory);
     private readonly index = container.resolve(AAS_INDEX);
     private readonly socket = container.resolve(WSNode);
+    private readonly scanner = container.resolve(SCAN_CLIENT);
 
     /**
      * Gets the number of AAS endpoints.
@@ -63,6 +61,10 @@ export class EndpointProvider {
     public async addEndpoint(endpoint: AASEndpoint): Promise<void> {
         await this.clientFactory.testAsync(endpoint, endpoint.headers);
         await this.index.insertEndpoint(endpoint);
+        if (endpoint.schedule?.type === 'once' || endpoint.schedule?.type === 'every') {
+            await this.scanner.scan(endpoint.name);
+        }
+
         this.socket.send({
             type: 'EndpointAdded',
             endpoint: endpoint,

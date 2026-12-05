@@ -29,13 +29,17 @@ export class ScanClient implements Disposable {
         this.rl = readline.createInterface({ input: socket, crlfDelay: Infinity });
         this.rl.on('line', line => {
             const res = decode<Response>(line);
+            if (res.type === 'event') {
+                return;
+            }
+
             const p = this.pending.get(res.id);
             if (!p) {
                 return;
             }
 
             this.pending.delete(res.id);
-            if (res.ok) {
+            if (res.type === 'result') {
                 p.resolve(res.result);
             } else {
                 p.reject(Object.assign(new Error(res.error.message), { code: res.error.code }));
@@ -79,6 +83,10 @@ export class ScanClient implements Disposable {
 
     public ping(): Promise<string> {
         return this.send<string>({ type: 'ping' });
+    }
+
+    public scan(endpoint: string): Promise<void> {
+        return this.send<void>({ type: 'scan', endpoint });
     }
 
     public dispose(): void {

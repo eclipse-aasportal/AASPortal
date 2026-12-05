@@ -55,7 +55,7 @@ describe('startScanHost', () => {
         expect(mocks.createEndpoint).toHaveBeenCalledWith('aas-scan');
         expect(mocks.fork).toHaveBeenCalledOnce();
         const modulePath = mocks.fork.mock.calls[0][0] as string;
-        expect(modulePath).toMatch(/aas-scan\.js$/);
+        expect(modulePath).toMatch(/scan-server\.js$/);
         expect(mocks.fork.mock.calls[0][1]).toMatchObject({
             env: expect.objectContaining({ SCAN_ENDPOINT: '/tmp/aas-scan.sock' }),
             stdio: ['ignore', 'inherit', 'inherit', 'ipc'],

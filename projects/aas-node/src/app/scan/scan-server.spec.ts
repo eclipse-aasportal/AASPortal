@@ -22,6 +22,19 @@ const mocks = vi.hoisted(() => ({
     unlinkSync: vi.fn(),
     processSend: vi.fn(),
     serverCallback: undefined as ((socket: TestSocket) => void) | undefined,
+    scannerToken: Symbol('Scanner'),
+    scanner: {
+        handle: vi.fn(),
+        on: vi.fn(),
+    },
+}));
+
+vi.mock('tsyringe', () => ({
+    container: {
+        register: vi.fn(),
+        resolve: vi.fn((token: unknown) => (token === mocks.scannerToken ? mocks.scanner : {})),
+    },
+    instanceCachingFactory: vi.fn((factory: () => unknown) => factory),
 }));
 
 vi.mock('node:fs', () => ({
@@ -48,6 +61,31 @@ vi.mock('aas-core', () => ({
     noop: vi.fn(),
 }));
 
+vi.mock('aas-package', () => ({
+    LOGGER: Symbol('LOGGER'),
+    LogClient: vi.fn(),
+}));
+
+vi.mock('../index/aas-index.js', () => ({
+    AAS_INDEX: Symbol('AAS_INDEX'),
+}));
+
+vi.mock('../index/mdb-index.js', () => ({
+    MdbIndex: class MdbIndex {},
+}));
+
+vi.mock('../index/sqlite-index.js', () => ({
+    SqliteIndex: class SqliteIndex {},
+}));
+
+vi.mock('../variable.js', () => ({
+    Variable: class Variable {},
+}));
+
+vi.mock('./scanner.js', () => ({
+    Scanner: mocks.scannerToken,
+}));
+
 describe('AAS scan server', () => {
     let socket: TestSocket;
     let lineListener: EventEmitter;
@@ -57,7 +95,7 @@ describe('AAS scan server', () => {
         mocks.listen.mockImplementation((_endpoint: string, callback: () => void) => callback());
         process.env.SCAN_ENDPOINT = '/tmp/aas-scan.spec.sock';
         process.send = mocks.processSend as typeof process.send;
-        await import('./aas-scan.js');
+        await import('./scan-server.js');
     });
 
     beforeEach(async () => {
@@ -66,6 +104,9 @@ describe('AAS scan server', () => {
             write: vi.fn(),
         });
         lineListener = new EventEmitter();
+        mocks.scanner.handle.mockImplementation(async (request: Request): Promise<unknown> => {
+            return request.type === 'ping' ? 'pong' : null;
+        });
 
         vi.mocked((await import('node:readline')).default.createInterface).mockImplementationOnce(
             () => lineListener as unknown as Interface,
@@ -79,9 +120,10 @@ describe('AAS scan server', () => {
         process.send = undefined;
     });
 
-    function send(payload: RequestPayload & { id?: number }): Response {
+    async function send(payload: RequestPayload & { id?: number }): Promise<Response> {
         const request: Request = { ...payload, id: payload.id ?? 1 } as Request;
         lineListener.emit('line', encode(request));
+        await vi.waitFor(() => expect(socket.write).toHaveBeenCalled());
         const line = vi.mocked(socket.write).mock.calls.at(-1)?.[0];
         expect(line).toBeTypeOf('string');
         return decode<Response>(String(line).trim());
@@ -96,17 +138,18 @@ describe('AAS scan server', () => {
         });
     });
 
-    it('answers ping requests', () => {
-        expect(send({ type: 'ping', id: 7 })).toEqual({ id: 7, ok: true, result: 'pong' });
+    it('answers ping requests', async () => {
+        await expect(send({ type: 'ping', id: 7 })).resolves.toEqual({ id: 7, type: 'result', result: 'pong' });
     });
 
-    it('returns null for unsupported requests', () => {
+    it('returns null for unsupported requests', async () => {
         const request = { type: 'unknown', id: 3 } as unknown as Request;
         lineListener.emit('line', encode(request));
 
+        await vi.waitFor(() => expect(socket.write).toHaveBeenCalled());
         expect(decode<Response>(String(vi.mocked(socket.write).mock.calls.at(-1)?.[0]).trim())).toEqual({
             id: 3,
-            ok: true,
+            type: 'result',
             result: null,
         });
     });
@@ -121,7 +164,7 @@ describe('AAS scan server', () => {
 
         expect(decode<Response>(String(vi.mocked(socket.write).mock.calls.at(-1)?.[0]).trim())).toEqual({
             id: -1,
-            ok: false,
+            type: 'error',
             error: { message: 'invalid JSON' },
         });
     });

@@ -9,24 +9,22 @@
 import 'reflect-metadata';
 import { describe, beforeEach, afterEach, it, expect, Mocked, vi } from 'vitest';
 import { AASEndpoint } from 'aas-core';
-import { LOGGER, Logger } from 'aas-package';
 
 import { EndpointClientFactory } from '../client/endpoint-client-factory.js';
 import { createSpyObj } from '../../test/mocks.js';
 import { EndpointProvider } from './endpoint-provider.js';
-import { Variable } from '../variable.js';
 import { AASIndex } from '../index/aas-index.js';
 import { container } from 'tsyringe';
 import { AAS_INDEX } from '../index/aas-index.js';
 import { WSNode } from '../ws-node.js';
+import { ScanClient, SCAN_CLIENT } from '../scan/scan-client.js';
 
 describe('EndpointController', () => {
     let provider: EndpointProvider;
     let index: Mocked<AASIndex>;
-    let logger: Mocked<Logger>;
     let clientFactory: Mocked<EndpointClientFactory>;
-    let variable: Mocked<Variable>;
     let socket: Mocked<WSNode>;
+    let scanner: Mocked<ScanClient>;
 
     const endpoint: AASEndpoint = {
         name: 'Samples',
@@ -35,10 +33,6 @@ describe('EndpointController', () => {
     };
 
     beforeEach(async () => {
-        vi.useFakeTimers();
-
-        logger = createSpyObj<Logger>(['info', 'error']);
-
         clientFactory = createSpyObj<EndpointClientFactory>(['create', 'testAsync']);
         clientFactory.testAsync.mockResolvedValue();
 
@@ -58,26 +52,21 @@ describe('EndpointController', () => {
         index.getEndpoints.mockResolvedValue([]);
         index.getEndpointCount.mockResolvedValue(1);
 
-        variable = createSpyObj<Variable>([], {
-            ENDPOINTS: [],
-            SCAN_ENDPOINT_TIMEOUT: 1000,
-        });
-
         socket = createSpyObj<WSNode>(['notify', 'send', 'on']);
+        scanner = createSpyObj<ScanClient>(['ping', 'scan', 'dispose']);
+        scanner.scan.mockResolvedValue();
 
         container.clearInstances();
-        container.registerInstance(Variable, variable);
-        container.registerInstance(LOGGER, logger);
         container.registerInstance(EndpointClientFactory, clientFactory);
         container.registerInstance(AAS_INDEX, index);
         container.registerSingleton(EndpointProvider);
         container.registerInstance(WSNode, socket);
+        container.registerInstance(SCAN_CLIENT, scanner);
 
         provider = container.resolve(EndpointProvider);
     });
 
     afterEach(() => {
-        vi.useRealTimers();
         vi.restoreAllMocks();
         vi.resetAllMocks();
         vi.clearAllMocks();
@@ -85,7 +74,7 @@ describe('EndpointController', () => {
 
     describe('getEndpointCount', () => {
         it('returns the number of endpoints', async () => {
-            index.getEndpoints.mockResolvedValue([endpoint]);
+            index.getEndpointCount.mockResolvedValue(1);
             const count = await provider.getEndpointCount();
             expect(count).toBe(1);
         });
@@ -130,26 +119,31 @@ describe('EndpointController', () => {
                 type: 'EndpointAdded',
                 endpoint: configuredEndpoint,
             });
+            expect(scanner.scan).toHaveBeenCalledWith(configuredEndpoint.name);
+        });
 
-            vi.runOnlyPendingTimers();
+        it('does not schedule a manual endpoint', async () => {
+            await provider.addEndpoint(endpoint);
+
+            expect(scanner.scan).not.toHaveBeenCalled();
         });
     });
 
     describe('updateEndpoint', () => {
-        it('clears endpoint content when schedule changed to disabled', async () => {
-            const oldEndpoint: AASEndpoint = {
-                ...endpoint,
-                schedule: { type: 'every', values: [1000] },
-            };
-
+        it('updates endpoint and sends notification', async () => {
             const disabledEndpoint: AASEndpoint = {
                 ...endpoint,
                 schedule: { type: 'disabled' },
             };
 
-            index.updateEndpoint.mockResolvedValue(oldEndpoint);
             await provider.updateEndpoint(disabledEndpoint);
-            vi.runOnlyPendingTimers();
+
+            expect(index.updateEndpoint).toHaveBeenCalledWith(disabledEndpoint);
+            expect(socket.send).toHaveBeenCalledWith({
+                type: 'EndpointUpdate',
+                endpoint: disabledEndpoint,
+            });
+            expect(index.clear).not.toHaveBeenCalled();
         });
     });
 
