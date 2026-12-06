@@ -7,7 +7,7 @@
  *****************************************************************************/
 
 import { container, singleton } from 'tsyringe';
-import { AASEndpoint } from 'aas-core';
+import { AASEndpoint, UpdateIndexStatus } from 'aas-core';
 
 import { EndpointClientFactory } from '../client/endpoint-client-factory.js';
 import { AAS_INDEX } from '../index/aas-index.js';
@@ -62,7 +62,7 @@ export class EndpointProvider {
         await this.clientFactory.testAsync(endpoint, endpoint.headers);
         await this.index.insertEndpoint(endpoint);
         if (endpoint.schedule?.type === 'once' || endpoint.schedule?.type === 'every') {
-            await this.scanner.scan(endpoint.name);
+            await this.scanner.startScan(endpoint.name);
         }
 
         this.socket.send({
@@ -110,5 +110,17 @@ export class EndpointProvider {
             await this.index.clear();
             this.socket.send({ type: 'Cleared' });
         }
+    }
+
+    public getUpdateStatus(name: string): Promise<UpdateIndexStatus> {
+        return this.scanner.getStatus(name);
+    }
+
+    public async startEndpointScan(name: string): Promise<void> {
+        await this.scanner.startScan(name);
+    }
+
+    public async cancelEndpointScan(name: string): Promise<void> {
+        await this.scanner.cancelScan(name);
     }
 }

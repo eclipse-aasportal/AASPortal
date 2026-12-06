@@ -54,7 +54,7 @@ describe('EndpointController', () => {
 
         socket = createSpyObj<WSNode>(['notify', 'send', 'on']);
         scanner = createSpyObj<ScanClient>(['ping', 'scan', 'dispose']);
-        scanner.scan.mockResolvedValue();
+        scanner.startScan.mockResolvedValue();
 
         container.clearInstances();
         container.registerInstance(EndpointClientFactory, clientFactory);
@@ -119,13 +119,13 @@ describe('EndpointController', () => {
                 type: 'EndpointAdded',
                 endpoint: configuredEndpoint,
             });
-            expect(scanner.scan).toHaveBeenCalledWith(configuredEndpoint.name);
+            expect(scanner.startScan).toHaveBeenCalledWith(configuredEndpoint.name);
         });
 
         it('does not schedule a manual endpoint', async () => {
             await provider.addEndpoint(endpoint);
 
-            expect(scanner.scan).not.toHaveBeenCalled();
+            expect(scanner.startScan).not.toHaveBeenCalled();
         });
     });
 

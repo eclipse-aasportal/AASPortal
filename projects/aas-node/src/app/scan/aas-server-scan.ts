@@ -6,10 +6,9 @@
  *
  *****************************************************************************/
 
-import { aas, AASDocument, PagedResult } from 'aas-core';
+import { aas, AASDocument, AASEndpoint, PagedResult } from 'aas-core';
 import { ApiClient } from '../client/api/api-client.js';
 import { EndpointScan } from './endpoint-scan.js';
-import { ScanController } from './scan-controller.js';
 import { thumbnailToObjectUrl } from '../utilities.js';
 
 /**
@@ -17,10 +16,10 @@ import { thumbnailToObjectUrl } from '../utilities.js';
  */
 export class AASServerScan extends EndpointScan {
     public constructor(
-        controller: ScanController,
+        endpoint: AASEndpoint,
         private readonly client: ApiClient,
     ) {
-        super(controller);
+        super(endpoint);
     }
 
     /**

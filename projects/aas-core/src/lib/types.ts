@@ -238,7 +238,7 @@ export type AASNodeMessage =
           endpoint?: string;
       }
     | {
-          type: 'Added' | 'Removed' | 'Updated';
+          type: 'Added' | 'Deleted' | 'Updated';
           start: number;
           document: AASDocument;
       }

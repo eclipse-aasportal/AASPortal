@@ -113,7 +113,7 @@ describe('ScanClient', () => {
     it('sends scan requests', async () => {
         const { client, socket } = await connect();
 
-        await expect(client.scan('https://example.com')).resolves.toBeUndefined();
+        await expect(client.startScan('https://example.com')).resolves.toBeUndefined();
 
         const line = socket.write.mock.calls[0][0] as string;
         expect(decode<Request>(line.trim())).toMatchObject({

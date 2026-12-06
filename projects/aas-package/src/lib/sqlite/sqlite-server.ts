@@ -10,8 +10,8 @@ import { DatabaseSync, SQLInputValue, type StatementSync } from 'node:sqlite';
 import net from 'node:net';
 import readline from 'node:readline';
 import { existsSync, unlinkSync } from 'node:fs';
-import { decode, encode, SqlParam, type Request, type Response } from './sqlite-protocols.js';
 import { noop } from 'aas-core';
+import { decode, encode, SqlParam, type Request, type Response } from './sqlite-protocols.js';
 
 const dbPath = process.env.DB_PATH;
 const endpoint = process.env.DB_ENDPOINT;
@@ -42,6 +42,7 @@ function prepare(sql: string): StatementSync {
         statement = db.prepare(sql);
         cache.set(sql, statement);
     }
+
     return statement;
 }
 

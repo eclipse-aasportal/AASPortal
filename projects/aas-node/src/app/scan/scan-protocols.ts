@@ -6,15 +6,24 @@
  *
  *****************************************************************************/
 
+import { AASNodeMessage } from 'aas-core';
+
 export type RequestPayload =
-    { type: 'ping' } | { type: 'scan'; endpoint: string } | { type: 'cancel'; endpoint: string };
+    | { type: 'ping' }
+    | { type: 'scan'; endpoint: string }
+    | { type: 'cancel'; endpoint: string }
+    | { type: 'getStatus'; endpoint: string };
 
 export type Request = RequestPayload & { id: number };
 
 export type Response =
     | { id: number; type: 'result'; result: unknown }
     | { id: number; type: 'error'; error: { message: string; code?: string } }
-    | { type: 'event'; event: { name: string; args: Record<string, unknown> } };
+    | { type: 'event'; event: AASNodeMessage };
+
+export interface ScannerEventMap {
+    event: [Response];
+}
 
 const replacer = (_k: string, v: unknown): unknown => (typeof v === 'bigint' ? { $bigint: v.toString() } : v);
 

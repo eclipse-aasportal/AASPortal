@@ -6,30 +6,32 @@
  *
  *****************************************************************************/
 
+import { InjectionToken, Disposable, container } from 'tsyringe';
 import net from 'node:net';
 import readline from 'node:readline';
-import { InjectionToken, Disposable } from 'tsyringe';
 import { createEndpoint } from 'aas-package';
+import { UpdateIndexStatus } from 'aas-core';
 import { encode, decode, type Request, type RequestPayload, type Response } from './scan-protocols.js';
+import { WSNode } from '../ws-node.js';
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void };
 
 export const SCAN_CLIENT: InjectionToken<ScanClient> = Symbol('SCAN_CLIENT');
 
 export class ScanClient implements Disposable {
-    private socket: net.Socket;
-    private rl: readline.Interface;
+    private readonly sender = container.resolve(WSNode);
+    private readonly rl: readline.Interface;
+    private readonly pending = new Map<number, Pending>();
     private nextId = 1;
-    private pending = new Map<number, Pending>();
     private queue: Promise<unknown> = Promise.resolve();
 
-    private constructor(socket: net.Socket) {
-        this.socket = socket;
+    private constructor(private readonly socket: net.Socket) {
         this.socket.setEncoding('utf8');
-        this.rl = readline.createInterface({ input: socket, crlfDelay: Infinity });
+        this.rl = readline.createInterface({ input: this.socket, crlfDelay: Infinity });
         this.rl.on('line', line => {
             const res = decode<Response>(line);
             if (res.type === 'event') {
+                this.sender.send(res.event);
                 return;
             }
 
@@ -54,8 +56,8 @@ export class ScanClient implements Disposable {
             this.pending.clear();
         };
 
-        socket.on('close', () => fail(new Error('Connection closed')));
-        socket.on('error', fail);
+        this.socket.on('close', () => fail(new Error('Connection closed')));
+        this.socket.on('error', fail);
     }
 
     public static connect(retries = 50): Promise<ScanClient> {
@@ -85,8 +87,16 @@ export class ScanClient implements Disposable {
         return this.send<string>({ type: 'ping' });
     }
 
-    public scan(endpoint: string): Promise<void> {
+    public startScan(endpoint: string): Promise<void> {
         return this.send<void>({ type: 'scan', endpoint });
+    }
+
+    public cancelScan(endpoint: string): Promise<void> {
+        return this.send<void>({ type: 'cancel', endpoint });
+    }
+
+    public getStatus(endpoint: string): Promise<UpdateIndexStatus> {
+        return this.send<UpdateIndexStatus>({ type: 'getStatus', endpoint });
     }
 
     public dispose(): void {

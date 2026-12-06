@@ -10,30 +10,47 @@ import EventEmitter from 'events';
 import { nanoid } from 'nanoid';
 import { rmSync } from 'node:fs';
 import path from 'path/posix';
-import { container } from 'tsyringe';
+import { container, Disposable } from 'tsyringe';
 import { aas, AASDocument, AASEndpoint, convertToString, getSemanticId, PagedResult, traverse } from 'aas-core';
-import { ScanController } from './scan-controller.js';
 import { Variable } from '../variable.js';
 import { EndpointScanDatabase } from './endpoint-scan-database.js';
 import { AASIndex } from '../index/aas-index.js';
+import { ScanController } from './scan-controller.js';
+
+export type EndpointScanEventMap = {
+    start: [scan: EndpointScan];
+    end: [scan: EndpointScan];
+    error: [scan: EndpointScan, message: string];
+    add: [scan: EndpointScan, document: AASDocument];
+    update: [scan: EndpointScan, document: AASDocument];
+    delete: [scan: EndpointScan, document: AASDocument];
+    progress: [scan: EndpointScan, progress: number, shellCount: number, submodelCount: number];
+};
 
 /**
  * Defines an automate to scan an AAS endpoint for new, deleted or updated Asset Administration Shells.
  */
-export abstract class EndpointScan extends EventEmitter {
+export abstract class EndpointScan extends EventEmitter<EndpointScanEventMap> implements Disposable {
     private readonly variable = container.resolve(Variable);
     private readonly scanDbFile = path.join(this.variable.CONTENT_ROOT, `endpoint-scan-${nanoid()}.db`);
     private readonly scanDb: EndpointScanDatabase;
     private readonly now = Date.now();
+    private _start = 0;
     private shellCount = 0;
     private submodelCount = 0;
     private done = 0;
     private progress = 0;
 
-    protected constructor(protected readonly controller: ScanController) {
+    protected constructor(public readonly endpoint: AASEndpoint) {
         super();
 
         this.scanDb = new EndpointScanDatabase(this.scanDbFile);
+    }
+
+    public readonly controller = new ScanController();
+
+    public get start(): number {
+        return this._start;
     }
 
     /**
@@ -42,12 +59,14 @@ export abstract class EndpointScan extends EventEmitter {
      * @param endpoint The endpoint.
      */
     public async scan(index: AASIndex, endpoint: AASEndpoint): Promise<void> {
+        this._start = Date.now();
         this.scanDb.clear();
         this.shellCount = this.submodelCount = 0;
         this.done = 0;
         this.progress = -1;
 
         try {
+            this.emit('start', this);
             await this.open();
             await Promise.allSettled([
                 this.scanForNewAndUpdatedShells(index, endpoint.name),
@@ -59,18 +78,21 @@ export abstract class EndpointScan extends EventEmitter {
                 this.createOrUpdateSearchIndex(index, endpoint.name),
             ]);
         } catch (error) {
-            this.emit('error', `Scanning endpoint "${endpoint.name}" failed: ${convertToString(error)}`);
+            this.emit('error', this, `Scanning endpoint "${endpoint.name}" failed: ${convertToString(error)}`);
         } finally {
             try {
                 await this.close();
             } finally {
                 this.scanDb.close();
             }
+
+            this.emit('end', this);
         }
     }
 
-    public destroy(): void {
+    public dispose(): void {
         this.scanDb.close();
+        this.controller.end();
         rmSync(this.scanDbFile, { force: true });
     }
 
@@ -135,11 +157,11 @@ export abstract class EndpointScan extends EventEmitter {
                 if (a === undefined) {
                     this.scanDb.setShellChanged(b.id, true);
                     await index.insert(b);
-                    this.emit('add', b);
+                    this.emit('add', this, b);
                 } else {
                     if (a.idShort !== b.idShort || a.assetId !== b.assetId) {
                         await index.update({ ...b, thumbnail: a.thumbnail });
-                        this.emit('update', b);
+                        this.emit('update', this, b);
                     }
 
                     if (this.now - b.timestamp > this.variable.AAS_EXPIRES_IN) {
@@ -177,14 +199,14 @@ export abstract class EndpointScan extends EventEmitter {
 
                 if (!this.scanDb.hasShell(document.id) && !(await this.hasDocument(document.address))) {
                     await index.delete(endpoint, document.id);
-                    this.emit('remove', document);
+                    this.emit('delete', this, document);
                 } else {
                     const expired = this.now - document.timestamp > this.variable.AAS_EXPIRES_IN;
                     if (!document.thumbnail || expired) {
                         const thumbnail = await this.getThumbnail(document.address);
                         if (thumbnail) {
                             await index.update({ ...document, thumbnail, timestamp: this.now });
-                            this.emit('update', document);
+                            this.emit('update', this, document);
                         }
                     }
                 }
@@ -255,7 +277,7 @@ export abstract class EndpointScan extends EventEmitter {
         const value = Math.min(Math.trunc((this.done / (this.shellCount + this.submodelCount)) * 100), 100);
         if (value !== this.progress) {
             this.progress = value;
-            this.emit('progress', this.progress, this.shellCount, this.submodelCount);
+            this.emit('progress', this, this.progress, this.shellCount, this.submodelCount);
         }
     }
 

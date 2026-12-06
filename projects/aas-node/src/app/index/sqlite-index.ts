@@ -156,11 +156,11 @@ END;
 export class SqliteIndex implements AASIndex {
     private readonly logger = container.resolve(LOGGER);
     private readonly variable = container.resolve(Variable);
-    private readonly connectionProvider = container.resolve(SqliteClientProvider);
+    private readonly clientProvider = container.resolve(SqliteClientProvider);
     private readonly db: Promise<SqliteClient>;
 
     public constructor() {
-        this.db = this.connectionProvider
+        this.db = this.clientProvider
             .getClient(this.variable.AAS_INDEX)
             .then(async db => {
                 await db.exec(initDatabase);

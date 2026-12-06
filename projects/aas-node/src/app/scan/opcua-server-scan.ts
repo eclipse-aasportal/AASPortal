@@ -6,18 +6,17 @@
  *
  *****************************************************************************/
 
-import { aas, AASDocument, PagedResult } from 'aas-core';
+import { aas, AASDocument, AASEndpoint, PagedResult } from 'aas-core';
 import { OpcuaClient } from '../client/opcua/opcua-client.js';
 import { EndpointScan } from './endpoint-scan.js';
-import { ScanController } from './scan-controller.js';
 import { thumbnailToObjectUrl } from '../utilities.js';
 
 export class OpcuaServerScan extends EndpointScan {
     public constructor(
-        controller: ScanController,
+        endpoint: AASEndpoint,
         private readonly client: OpcuaClient,
     ) {
-        super(controller);
+        super(endpoint);
     }
 
     protected override open(): Promise<void> {

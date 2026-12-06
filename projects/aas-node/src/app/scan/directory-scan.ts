@@ -6,10 +6,9 @@
  *
  *****************************************************************************/
 
-import { AASDocument, PagedResult } from 'aas-core';
+import { AASDocument, AASEndpoint, PagedResult } from 'aas-core';
 import { AasxDirectory } from '../client/fs/aasx-directory.js';
 import { EndpointScan } from './endpoint-scan.js';
-import { ScanController } from './scan-controller.js';
 import { ConceptDescription, Submodel } from 'aas-core/dist/types/aas.js';
 import { thumbnailToObjectUrl } from '../utilities.js';
 
@@ -18,10 +17,10 @@ import { thumbnailToObjectUrl } from '../utilities.js';
  */
 export class DirectoryScan extends EndpointScan {
     public constructor(
-        controller: ScanController,
+        endpoint: AASEndpoint,
         private readonly client: AasxDirectory,
     ) {
-        super(controller);
+        super(endpoint);
     }
 
     protected override async open(): Promise<void> {

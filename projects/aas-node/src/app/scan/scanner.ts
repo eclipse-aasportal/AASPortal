@@ -9,21 +9,19 @@
 import { container, singleton } from 'tsyringe';
 import EventEmitter from 'events';
 import { LOGGER } from 'aas-package';
-import { AASDocument, AASEndpoint } from 'aas-core';
+import { AASDocument, AASEndpoint, UpdateIndexStatus } from 'aas-core';
 
 import { EndpointScanFactory } from './endpoint-scan-factory.js';
-import { ScanController } from './scan-controller.js';
 import { AAS_INDEX } from '../index/aas-index.js';
-import { Request, Response } from './scan-protocols.js';
+import { Request, Response, ScannerEventMap } from './scan-protocols.js';
+import { EndpointScan } from './endpoint-scan.js';
 
 @singleton()
-export class Scanner extends EventEmitter {
+export class Scanner extends EventEmitter<ScannerEventMap> {
     private readonly logger = container.resolve(LOGGER);
     private readonly index = container.resolve(AAS_INDEX);
     private readonly factory = container.resolve(EndpointScanFactory);
-    private readonly controller: ScanController = new ScanController();
-    private endpoint = '';
-    private start = 0;
+    private readonly jobs = new Map<string, EndpointScan>();
 
     public async handle(req: Request): Promise<unknown> {
         switch (req.type) {
@@ -35,142 +33,148 @@ export class Scanner extends EventEmitter {
                 return;
             }
             case 'cancel': {
-                await this.cancel();
+                await this.cancel(req.endpoint);
                 return;
             }
+            case 'getStatus':
+                return this.getStatus(req.endpoint);
         }
     }
 
-    private async scan(endpoint: AASEndpoint): Promise<void> {
-        const scanner = this.factory.create(endpoint, this.controller);
-        try {
-            scanner.on('update', this.postUpdate);
-            scanner.on('remove', this.postDelete);
-            scanner.on('add', this.postAdd);
-            scanner.on('progress', this.postProgress);
-            scanner.on('error', this.onError);
-            this.logger.info(`Start scanning endpoint ${endpoint.name}.`);
-            this.start = Date.now();
-            this.postStart();
-            await scanner.scan(this.index, endpoint);
-            const duration = (Date.now() - this.start) / 1000;
-            this.logger.info(`Finished scanning endpoint ${endpoint.name} in ${duration} s.`);
-        } finally {
-            this.controller.end();
+    private scan(endpoint: AASEndpoint): void {
+        const scanner = this.factory.create(endpoint);
+        this.jobs.set(endpoint.name, scanner);
+        scanner.on('start', this.postStart);
+        scanner.on('update', this.postUpdate);
+        scanner.on('delete', this.postDelete);
+        scanner.on('add', this.postAdd);
+        scanner.on('progress', this.postProgress);
+        scanner.on('error', this.onError);
+        scanner.on('end', this.postEnd);
+        scanner.scan(this.index, endpoint).finally(() => {
+            scanner.off('start', this.postStart);
             scanner.off('update', this.postUpdate);
-            scanner.off('remove', this.postDelete);
+            scanner.off('delete', this.postDelete);
             scanner.off('add', this.postAdd);
             scanner.off('progress', this.postProgress);
             scanner.off('error', this.onError);
-            scanner.destroy();
-            this.postEnd();
+            scanner.off('end', this.postEnd);
+            scanner.dispose();
+            this.jobs.delete(endpoint.name);
+        });
+    }
+
+    private async cancel(endpoint: string): Promise<void> {
+        const job = this.jobs.get(endpoint);
+        if (!job) {
+            return;
         }
+
+        await job.controller.cancel();
     }
 
-    private cancel(): Promise<void> {
-        return this.controller.cancel();
+    private getStatus(endpoint: string): UpdateIndexStatus {
+        const scan = this.jobs.get(endpoint);
+        if (!scan) {
+            return { name: endpoint, status: 'idle' };
+        }
+
+        return { name: endpoint, status: 'scanning', start: scan.start };
     }
 
-    private onError = (error: Error): void => {
-        this.logger.error(error);
+    private readonly onError = (_scan: EndpointScan, message: string): void => {
+        this.logger.error(message);
     };
 
-    private postStart(): void {
+    private readonly postStart = (scan: EndpointScan): void => {
         const data: Response = {
             type: 'event',
             event: {
-                name: 'Start',
-                args: {
-                    endpoint: this.endpoint,
-                    start: this.start,
-                },
+                type: 'Start',
+                endpoint: scan.endpoint.name,
+                start: scan.start,
             },
         };
 
         this.emit('event', data);
-    }
+        this.logger.info(`Started scanning endpoint ${scan.endpoint.name}.`);
+    };
 
-    private readonly postUpdate = (document: AASDocument): void => {
+    private readonly postUpdate = (scan: EndpointScan, document: AASDocument): void => {
         const data: Response = {
             type: 'event',
             event: {
-                name: 'Updated',
-                args: {
-                    endpoint: this.endpoint,
-                    document: document,
-                    start: this.start,
-                },
+                type: 'Updated',
+                document: document,
+                start: scan.start,
             },
         };
 
         this.emit('event', data);
-        this.logger.info(`Document ${document.idShort} (${document.id}) updated in endpoint ${this.endpoint}.`);
+        this.logger.info(`Document ${document.idShort} (${document.id}) updated in endpoint ${scan.endpoint.name}.`);
     };
 
-    private readonly postDelete = (document: AASDocument): void => {
+    private readonly postDelete = (scan: EndpointScan, document: AASDocument): void => {
         const data: Response = {
             type: 'event',
             event: {
-                name: 'Deleted',
-                args: {
-                    endpoint: this.endpoint,
-                    document: document,
-                    start: this.start,
-                },
+                type: 'Deleted',
+                document: document,
+                start: scan.start,
             },
         };
 
         this.emit('event', data);
-        this.logger.info(`Document ${document.idShort} (${document.id}) removed from endpoint ${this.endpoint}.`);
+        this.logger.info(`Document ${document.idShort} (${document.id}) removed from endpoint ${scan.endpoint.name}.`);
     };
 
-    private readonly postAdd = (document: AASDocument): void => {
+    private readonly postAdd = (scan: EndpointScan, document: AASDocument): void => {
         const data: Response = {
             type: 'event',
             event: {
-                name: 'Added',
-                args: {
-                    endpoint: this.endpoint,
-                    document: document,
-                    start: this.start,
-                },
+                type: 'Added',
+                document: document,
+                start: scan.start,
             },
         };
 
         this.emit('event', data);
-        this.logger.info(`Document ${document.idShort} (${document.id}) added to endpoint ${this.endpoint}.`);
+        this.logger.info(`Document ${document.idShort} (${document.id}) added to endpoint ${scan.endpoint.name}.`);
     };
 
-    private readonly postProgress = (progress: number, shellCount: number, submodelCount: number): void => {
+    private readonly postProgress = (
+        scan: EndpointScan,
+        progress: number,
+        shellCount: number,
+        submodelCount: number,
+    ): void => {
         const data: Response = {
             type: 'event',
             event: {
-                name: 'Progress',
-                args: {
-                    endpoint: this.endpoint,
-                    shellCount: shellCount,
-                    submodelCount: submodelCount,
-                    progress: progress,
-                    start: this.start,
-                },
-            },
-        };
-
-        this.emit('progress', data);
-    };
-
-    private postEnd(): void {
-        const data: Response = {
-            type: 'event',
-            event: {
-                name: 'End',
-                args: {
-                    endpoint: this.endpoint,
-                    start: this.start,
-                },
+                type: 'Progress',
+                endpoint: scan.endpoint.name,
+                shellCount: shellCount,
+                submodelCount: submodelCount,
+                progress: progress,
+                start: scan.start,
             },
         };
 
         this.emit('event', data);
-    }
+    };
+
+    private readonly postEnd = (scan: EndpointScan): void => {
+        const data: Response = {
+            type: 'event',
+            event: {
+                type: 'End',
+                endpoint: scan.endpoint.name,
+                start: scan.start,
+            },
+        };
+
+        this.emit('event', data);
+        const duration = (Date.now() - scan.start) / 1000;
+        this.logger.info(`Finished scanning endpoint ${scan.endpoint.name} in ${duration} s.`);
+    };
 }

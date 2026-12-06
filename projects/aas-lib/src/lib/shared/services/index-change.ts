@@ -186,7 +186,7 @@ export class IndexChange implements OnDestroy {
                 case 'Added':
                     this._documentCount.update(value => value + 1);
                     break;
-                case 'Removed':
+                case 'Deleted':
                     this._documentCount.update(value => value - 1);
                     this.cache.clear();
                     break;

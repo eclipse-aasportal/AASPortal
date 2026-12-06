@@ -341,7 +341,7 @@ export class ApiClientV3 extends ApiClient {
             endpoint: this.endpoint.name,
             id: shell.id,
             idShort: shell.idShort,
-            timestamp: Date.now(),
+            timestamp: 0,
             thumbnail: null,
         };
 
