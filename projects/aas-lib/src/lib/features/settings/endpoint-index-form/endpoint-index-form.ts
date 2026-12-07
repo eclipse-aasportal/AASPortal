@@ -155,7 +155,7 @@ export class EndpointIndexForm {
                     zip(
                         this.indexChange.getUpdateStatus(endpoint.name),
                         this.api.getDocumentCount(endpoint.name),
-                        of(endpoint.schedule?.type ?? 'every'),
+                        of(endpoint.schedule?.type ?? 'once'),
                     ),
                 ),
                 toArray(),

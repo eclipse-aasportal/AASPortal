@@ -13,7 +13,8 @@
             "name": "Launch aas-node",
             "type": "node",
             "args": [
-                "--experimental-sqlite"
+                "--experimental-sqlite",
+                "--trace-warnings"
             ],
             "request": "launch",
             "preLaunchTask": "build-aas-node",

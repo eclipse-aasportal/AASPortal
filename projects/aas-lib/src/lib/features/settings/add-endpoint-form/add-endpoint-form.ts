@@ -53,8 +53,8 @@ export class AddEndpointForm {
         key: '',
         value: '',
         token: '',
-        scheduleTypes: ['disabled', 'manual', 'once', 'every'],
-        schedule: 'every',
+        scheduleTypes: ['once', 'manual', 'every', 'disabled'],
+        schedule: 'once',
         hours: 1,
         minutes: 0,
     });

@@ -6,6 +6,7 @@
  *
  *****************************************************************************/
 
+import 'reflect-metadata';
 import EventEmitter from 'node:events';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ScanClient } from './scan-client.js';
@@ -185,7 +186,14 @@ describe('ScanClient', () => {
         mocks.lineListener?.(
             encode({
                 type: 'event',
-                event: { name: 'Progress', args: { progress: 50 } },
+                event: {
+                    type: 'Progress',
+                    start: 123,
+                    progress: 50,
+                    endpoint: 'Endpoint 1',
+                    shellCount: 1,
+                    submodelCount: 2,
+                },
             }),
         );
 

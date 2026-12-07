@@ -109,7 +109,7 @@ export class UpdateEndpointForm {
 
     private readonly model = signal<UpdateEndpointModel>({
         endpoint: '',
-        scheduleTypes: ['disabled', 'manual', 'once', 'every'],
+        scheduleTypes: ['once', 'manual', 'every', 'disabled'],
         items: [],
     });
 
@@ -124,7 +124,7 @@ export class UpdateEndpointForm {
                 .value()
                 .map(endpoint => {
                     const header = endpoint.headers ? Object.entries(endpoint.headers).at(0) : undefined;
-                    const schedule = endpoint.schedule?.type ?? 'every';
+                    const schedule = endpoint.schedule?.type ?? 'once';
                     let hours = 0;
                     let minutes = 0;
                     if (schedule === 'every') {
@@ -346,7 +346,7 @@ export class UpdateEndpointForm {
             }
         }
 
-        const scheduleType = existing.schedule?.type ?? 'every';
+        const scheduleType = existing.schedule?.type ?? 'once';
         if (scheduleType !== endpoint.schedule?.type) {
             return true;
         }

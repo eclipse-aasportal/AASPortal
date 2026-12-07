@@ -101,7 +101,7 @@ describe('startScanHost', () => {
         const host = await startup;
 
         let disposed = false;
-        const disposing = host.dispose().then(() => {
+        const disposing = host.dispose()?.then(() => {
             disposed = true;
         });
 
