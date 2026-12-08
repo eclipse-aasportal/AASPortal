@@ -11,14 +11,14 @@ import { AASEndpoint, UpdateIndexStatus } from 'aas-core';
 
 import { EndpointClientFactory } from '../client/endpoint-client-factory.js';
 import { AAS_INDEX } from '../index/aas-index.js';
-import { WSNode } from '../ws-node.js';
+import { WSServer } from '../ws-server.js';
 import { SCAN_CLIENT } from '../scan/scan-client.js';
 
 @singleton()
 export class EndpointProvider {
     private readonly clientFactory = container.resolve(EndpointClientFactory);
     private readonly index = container.resolve(AAS_INDEX);
-    private readonly socket = container.resolve(WSNode);
+    private readonly socket = container.resolve(WSServer);
     private readonly scanner = container.resolve(SCAN_CLIENT);
 
     /**
@@ -65,7 +65,7 @@ export class EndpointProvider {
             await this.scanner.startScan(endpoint.name);
         }
 
-        this.socket.send({
+        this.socket.broadcast({
             type: 'EndpointAdded',
             endpoint: endpoint,
         });
@@ -77,7 +77,7 @@ export class EndpointProvider {
      */
     public async updateEndpoint(endpoint: AASEndpoint): Promise<void> {
         await this.index.updateEndpoint(endpoint);
-        this.socket.send({
+        this.socket.broadcast({
             type: 'EndpointUpdate',
             endpoint: endpoint,
         });
@@ -91,7 +91,7 @@ export class EndpointProvider {
         const endpoint = await this.index.getEndpoint(endpointName);
         if (endpoint) {
             await this.index.deleteEndpoint(endpoint.name);
-            this.socket.send({
+            this.socket.broadcast({
                 type: 'EndpointRemoved',
                 endpoint: endpoint,
             });
@@ -105,10 +105,10 @@ export class EndpointProvider {
     public async clearIndex(endpoint?: string): Promise<void> {
         if (endpoint) {
             await this.index.clear(endpoint);
-            this.socket.send({ type: 'Cleared', endpoint });
+            this.socket.broadcast({ type: 'Cleared', endpoint });
         } else {
             await this.index.clear();
-            this.socket.send({ type: 'Cleared' });
+            this.socket.broadcast({ type: 'Cleared' });
         }
     }
 

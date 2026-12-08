@@ -12,7 +12,7 @@ import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 
-import { UpdateIndexStatus, WebSocketData } from 'aas-core';
+import { IndexChangeMessage, UpdateIndexStatus, WebSocketData } from 'aas-core';
 import { createSpyObj } from '../../../test/mocks';
 import { WebSocketService } from './web-socket.service';
 import { IndexChange } from './index-change';
@@ -80,7 +80,7 @@ describe('IndexChange', () => {
     describe('websocket messages', () => {
         it('should notify document added', async () => {
             const message = {
-                type: 'AASNodeMessage[]',
+                type: 'IndexChangeMessage[]',
                 data: [
                     {
                         type: 'Added',
@@ -98,7 +98,7 @@ describe('IndexChange', () => {
 
         it('should notify document removed', async () => {
             const message = {
-                type: 'AASNodeMessage[]',
+                type: 'IndexChangeMessage[]',
                 data: [
                     {
                         type: 'Removed',
@@ -117,7 +117,7 @@ describe('IndexChange', () => {
 
         it('should notify document updated', async () => {
             const message = {
-                type: 'AASNodeMessage[]',
+                type: 'IndexChangeMessage[]',
                 data: [
                     {
                         type: 'Updated',
@@ -136,7 +136,7 @@ describe('IndexChange', () => {
 
         it('should notify endpoint added', async () => {
             const message = {
-                type: 'AASNodeMessage[]',
+                type: 'IndexChangeMessage[]',
                 data: [
                     {
                         type: 'EndpointAdded',
@@ -154,7 +154,7 @@ describe('IndexChange', () => {
 
         it('should notify endpoint removed', async () => {
             const message = {
-                type: 'AASNodeMessage[]',
+                type: 'IndexChangeMessage[]',
                 data: [
                     {
                         type: 'EndpointRemoved',
@@ -173,7 +173,7 @@ describe('IndexChange', () => {
 
         it('should emit start and end events on Start and End messages', async () => {
             const startMessage = {
-                type: 'AASNodeMessage[]',
+                type: 'IndexChangeMessage[]',
                 data: [
                     {
                         type: 'Start',
@@ -181,10 +181,10 @@ describe('IndexChange', () => {
                         endpoint: 'test-endpoint',
                     },
                 ],
-            } satisfies WebSocketData;
+            } satisfies WebSocketData<IndexChangeMessage[]>;
 
             const endMessage = {
-                type: 'AASNodeMessage[]',
+                type: 'IndexChangeMessage[]',
                 data: [
                     {
                         type: 'End',
@@ -192,7 +192,7 @@ describe('IndexChange', () => {
                         endpoint: 'test-endpoint',
                     },
                 ],
-            } satisfies WebSocketData;
+            } satisfies WebSocketData<IndexChangeMessage[]>;
 
             let promise = firstValueFrom(subject);
             const startPromise = firstValueFrom(service.startUpdate);
@@ -209,14 +209,14 @@ describe('IndexChange', () => {
 
         it('should emit cleared event on Cleared message', async () => {
             const message = {
-                type: 'AASNodeMessage[]',
+                type: 'IndexChangeMessage[]',
                 data: [
                     {
                         type: 'Cleared',
                         endpoint: 'test-endpoint',
                     },
                 ],
-            } satisfies WebSocketData;
+            } satisfies WebSocketData<IndexChangeMessage[]>;
 
             const promise = firstValueFrom(subject);
             const clearPromise = firstValueFrom(service.cleared);
@@ -227,7 +227,7 @@ describe('IndexChange', () => {
 
         it('should emit progress event on Progress message', async () => {
             const message = {
-                type: 'AASNodeMessage[]',
+                type: 'IndexChangeMessage[]',
                 data: [
                     {
                         type: 'Progress',
@@ -238,7 +238,7 @@ describe('IndexChange', () => {
                         submodelCount: 20,
                     },
                 ],
-            } satisfies WebSocketData;
+            } satisfies WebSocketData<IndexChangeMessage[]>;
 
             const promise = firstValueFrom(subject);
             subject.next(message);

@@ -38,7 +38,7 @@ export class OpcuaSocketItem implements SocketItem {
     private valueChanged = (dataValue: DataValue): void => {
         this.node.value = dataValue.value.value;
         this.node.timeStamp = dataValue.serverTimestamp?.valueOf();
-        this.client.notify({
+        this.client.send({
             type: 'LiveNode[]',
             data: [this.node],
         });

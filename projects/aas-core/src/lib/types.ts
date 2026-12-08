@@ -224,15 +224,15 @@ export type Cookie = {
 };
 
 /** The Websocket data. */
-export interface WebSocketData {
+export interface WebSocketData<T = unknown> {
     /** The message type. */
     type: string;
     /** The data. */
-    data: unknown;
+    data: T;
 }
 
 /** Server message. */
-export type AASNodeMessage =
+export type IndexChangeMessage =
     | {
           type: 'Cleared';
           endpoint?: string;

@@ -10,11 +10,10 @@ import { container, singleton, Disposable } from 'tsyringe';
 import { WebSocket, WebSocketServer } from 'ws';
 import http from 'http';
 import https from 'https';
-import EventEmitter from 'events';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { AASNodeMessage, WebSocketData } from 'aas-core';
+import { IndexChangeMessage } from 'aas-core';
 import { LOGGER } from 'aas-package';
 
 import { App } from './app.js';
@@ -23,21 +22,19 @@ import { SocketClient } from './live/socket-client.js';
 
 const DELAY_MS = 1000;
 
-/* istanbul ignore next */
 @singleton()
-export class WSNode extends EventEmitter implements Disposable {
+export class WSServer implements Disposable {
     private readonly app = container.resolve(App);
     private readonly variable = container.resolve(Variable);
     private readonly logger = container.resolve(LOGGER);
     private readonly wss: WebSocketServer;
     private readonly clients: Set<SocketClient> = new Set<SocketClient>();
     private readonly server: http.Server | https.Server;
-    private messages: AASNodeMessage[] = [];
+    private messages: IndexChangeMessage[] = [];
     private handle?: NodeJS.Timeout;
+    private closePromise?: Promise<void>;
 
     public constructor() {
-        super();
-
         if (this.variable.HTTPS_KEY_FILE && this.variable.HTTPS_CERT_FILE) {
             this.server = https.createServer({
                 key: fs.readFileSync(this.variable.HTTPS_KEY_FILE),
@@ -61,10 +58,15 @@ export class WSNode extends EventEmitter implements Disposable {
 
         process.on('SIGTERM', () => {
             this.logger.info('Shutting down AASNode');
-            this.server.close(() => {
-                this.logger.info('HTTP server closed.');
-                process.exit(0);
-            });
+            void this.close()
+                .then(() => {
+                    this.logger.info('HTTP server closed.');
+                    process.exit(0);
+                })
+                .catch(error => {
+                    this.logger.error(`Failed to shut down AASNode: ${error?.message}`);
+                    process.exit(1);
+                });
         });
 
         this.server.listen(this.variable.AAS_NODE_PORT, () => {
@@ -92,28 +94,28 @@ export class WSNode extends EventEmitter implements Disposable {
             const messagesToSend = this.messages;
             this.messages = [];
 
-            this.notify('IndexChange', {
-                type: 'AASNodeMessage[]',
-                data: messagesToSend,
-            });
+            this.clients.forEach(client =>
+                client.send({
+                    type: 'IndexChangeMessage[]',
+                    data: messagesToSend,
+                }),
+            );
         }, DELAY_MS);
     }
 
-    public notify(name: string, data: WebSocketData): void {
-        for (const client of this.clients.values()) {
-            if (client.has(name)) {
-                client.notify(data);
-            }
-        }
-    }
-
-    public send(message: AASNodeMessage): void {
+    public broadcast(message: IndexChangeMessage): void {
         this.messages.push(message);
     }
 
     public close(): Promise<void> {
-        return new Promise<void>((resolve, reject) => {
-            this.clients.forEach(client => client.close());
+        if (this.closePromise) {
+            return this.closePromise;
+        }
+
+        this.dispose();
+        this.clients.forEach(client => client.close());
+
+        const webSocketServerClosed = new Promise<void>((resolve, reject) => {
             this.wss.close(error => {
                 if (error) {
                     reject(error);
@@ -122,6 +124,19 @@ export class WSNode extends EventEmitter implements Disposable {
                 }
             });
         });
+
+        const httpServerClosed = new Promise<void>((resolve, reject) => {
+            this.server.close(error => {
+                if (error) {
+                    reject(error);
+                } else {
+                    resolve();
+                }
+            });
+        });
+
+        this.closePromise = Promise.all([webSocketServerClosed, httpServerClosed]).then(() => undefined);
+        return this.closePromise;
     }
 
     public dispose(): void {
@@ -133,7 +148,6 @@ export class WSNode extends EventEmitter implements Disposable {
 
     private onConnection = (ws: WebSocket): void => {
         const client = new SocketClient(ws);
-        client.on('message', this.onClientMessage);
         client.on('close', this.onClientClose);
         client.on('error', this.onClientError);
         this.clients.add(client);
@@ -150,23 +164,16 @@ export class WSNode extends EventEmitter implements Disposable {
         this.logger.error(`WebSocket server error: ${error?.message}`);
     };
 
-    private onClientClose = (_code: number, _reason: string, client: SocketClient): void => {
-        this.emit('close', client);
-
-        client.off('message', this.onClientMessage);
+    private onClientClose = (client: SocketClient): void => {
         client.off('close', this.onClientClose);
         client.off('error', this.onClientError);
-
-        if (!this.clients.delete(client)) {
-            this.logger.error(`Unknown WebSocket client detected.`);
-        }
+        this.clients.delete(client);
     };
 
-    private onClientMessage = (data: WebSocketData, client: SocketClient): void => {
-        this.emit('message', data, client);
-    };
-
-    private onClientError = (error: Error, client: SocketClient): void => {
-        this.emit('error', error, client);
+    private onClientError = (client: SocketClient, error: Error): void => {
+        client.off('close', this.onClientClose);
+        client.off('error', this.onClientError);
+        this.clients.delete(client);
+        this.logger.error(`WebSocket client error: ${error?.message}`);
     };
 }

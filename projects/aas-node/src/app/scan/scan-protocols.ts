@@ -6,7 +6,7 @@
  *
  *****************************************************************************/
 
-import { AASNodeMessage } from 'aas-core';
+import { IndexChangeMessage } from 'aas-core';
 
 export type RequestPayload =
     | { type: 'ping' }
@@ -19,7 +19,7 @@ export type Request = RequestPayload & { id: number };
 export type Response =
     | { id: number; type: 'result'; result: unknown }
     | { id: number; type: 'error'; error: { message: string; code?: string } }
-    | { type: 'event'; event: AASNodeMessage };
+    | { type: 'event'; event: IndexChangeMessage };
 
 export interface ScannerEventMap {
     event: [Response];

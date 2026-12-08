@@ -6,7 +6,7 @@
  *
  *****************************************************************************/
 
-import { isAbsolute, resolve } from 'path/posix';
+import { isAbsolute, resolve } from 'path';
 import { readFile } from 'fs/promises';
 import { container, singleton } from 'tsyringe';
 import { type AppInfo } from 'aas-core';

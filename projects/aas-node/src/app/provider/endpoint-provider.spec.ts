@@ -16,14 +16,14 @@ import { EndpointProvider } from './endpoint-provider.js';
 import { AASIndex } from '../index/aas-index.js';
 import { container } from 'tsyringe';
 import { AAS_INDEX } from '../index/aas-index.js';
-import { WSNode } from '../ws-node.js';
+import { WSServer } from '../ws-server.js';
 import { ScanClient, SCAN_CLIENT } from '../scan/scan-client.js';
 
 describe('EndpointController', () => {
     let provider: EndpointProvider;
     let index: Mocked<AASIndex>;
     let clientFactory: Mocked<EndpointClientFactory>;
-    let socket: Mocked<WSNode>;
+    let socket: Mocked<WSServer>;
     let scanner: Mocked<ScanClient>;
 
     const endpoint: AASEndpoint = {
@@ -52,7 +52,7 @@ describe('EndpointController', () => {
         index.getEndpoints.mockResolvedValue([]);
         index.getEndpointCount.mockResolvedValue(1);
 
-        socket = createSpyObj<WSNode>(['notify', 'send', 'on']);
+        socket = createSpyObj<WSServer>(['notify', 'send', 'on']);
         scanner = createSpyObj<ScanClient>(['ping', 'startScan', 'cancelScan', 'dispose']);
         scanner.startScan.mockResolvedValue();
 
@@ -60,7 +60,7 @@ describe('EndpointController', () => {
         container.registerInstance(EndpointClientFactory, clientFactory);
         container.registerInstance(AAS_INDEX, index);
         container.registerSingleton(EndpointProvider);
-        container.registerInstance(WSNode, socket);
+        container.registerInstance(WSServer, socket);
         container.registerInstance(SCAN_CLIENT, scanner);
 
         provider = container.resolve(EndpointProvider);
@@ -115,7 +115,7 @@ describe('EndpointController', () => {
 
             expect(clientFactory.testAsync).toHaveBeenCalledWith(configuredEndpoint, undefined);
             expect(index.insertEndpoint).toHaveBeenCalledWith(configuredEndpoint);
-            expect(socket.send).toHaveBeenCalledWith({
+            expect(socket.broadcast).toHaveBeenCalledWith({
                 type: 'EndpointAdded',
                 endpoint: configuredEndpoint,
             });
@@ -139,7 +139,7 @@ describe('EndpointController', () => {
             await provider.updateEndpoint(disabledEndpoint);
 
             expect(index.updateEndpoint).toHaveBeenCalledWith(disabledEndpoint);
-            expect(socket.send).toHaveBeenCalledWith({
+            expect(socket.broadcast).toHaveBeenCalledWith({
                 type: 'EndpointUpdate',
                 endpoint: disabledEndpoint,
             });
@@ -155,7 +155,7 @@ describe('EndpointController', () => {
             await provider.deleteEndpoint(endpoint.name);
 
             expect(index.deleteEndpoint).toHaveBeenCalledWith(endpoint.name);
-            expect(socket.send).toHaveBeenCalledWith({
+            expect(socket.broadcast).toHaveBeenCalledWith({
                 type: 'EndpointRemoved',
                 endpoint,
             });
@@ -167,7 +167,7 @@ describe('EndpointController', () => {
             await provider.clearIndex();
 
             expect(index.clear).toHaveBeenCalled();
-            expect(socket.send).toHaveBeenCalledWith({
+            expect(socket.broadcast).toHaveBeenCalledWith({
                 type: 'Cleared',
             });
         });
@@ -176,7 +176,7 @@ describe('EndpointController', () => {
             await provider.clearIndex(endpoint.name);
 
             expect(index.clear).toHaveBeenCalledWith(endpoint.name);
-            expect(socket.send).toHaveBeenCalledWith({
+            expect(socket.broadcast).toHaveBeenCalledWith({
                 type: 'Cleared',
                 endpoint: endpoint.name,
             });

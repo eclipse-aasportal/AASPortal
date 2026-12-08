@@ -19,7 +19,7 @@ import { SESSION_STORE } from './session/session-store.js';
 import { USER_RIGHTS_STORE } from './auth/user-rights-store.js';
 import { USER_STORE } from './auth/user-store.js';
 import { AAS_INDEX } from './index/aas-index.js';
-import { WSNode } from './ws-node.js';
+import { WSServer } from './ws-server.js';
 import { MongoDBUserStore } from './auth/mongo-db-user-store.js';
 import { SqliteUserStore } from './auth/sqlite-user-store.js';
 import { MongoDBUserRightsStore } from './auth/mongo-db-user-rights-store.js';
@@ -154,5 +154,5 @@ if (cluster.isPrimary) {
     const scanClient = await ScanClient.connect();
     container.register(SCAN_CLIENT, { useValue: scanClient });
 
-    container.resolve(WSNode);
+    container.resolve(WSServer);
 }

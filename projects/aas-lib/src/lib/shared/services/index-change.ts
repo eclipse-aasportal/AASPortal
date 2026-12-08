@@ -7,7 +7,7 @@
  *****************************************************************************/
 
 import { inject, Injectable, OnDestroy, signal } from '@angular/core';
-import { UpdateIndexStatus, AASNodeMessage, WebSocketData } from 'aas-core';
+import { UpdateIndexStatus, IndexChangeMessage, WebSocketData } from 'aas-core';
 import { HttpClient, httpResource } from '@angular/common/http';
 import { mergeMap, Observable, of, Subject, Subscription } from 'rxjs';
 import { WebSocketService } from './web-socket.service';
@@ -52,19 +52,14 @@ export class IndexChange implements OnDestroy {
     public constructor() {
         this.subscription = this.webSocket.getMessages().subscribe({
             next: (data: WebSocketData): void => {
-                if (data.type === 'AASNodeMessage[]') {
-                    this.update(data.data as AASNodeMessage[]);
+                if (data.type === 'IndexChangeMessage[]') {
+                    this.update(data.data as IndexChangeMessage[]);
                 }
             },
             error: (error): void => {
                 console.error(error);
             },
         });
-
-        this.webSocket.sendMessage({
-            type: 'IndexChange',
-            data: null,
-        } satisfies WebSocketData);
     }
 
     /**
@@ -177,7 +172,7 @@ export class IndexChange implements OnDestroy {
         return this.http.get<UpdateIndexStatus>(`/api/v1/endpoints/${encodeBase64Url(endpoint)}/status`);
     }
 
-    private update(messages: AASNodeMessage[]): void {
+    private update(messages: IndexChangeMessage[]): void {
         for (const message of messages) {
             switch (message.type) {
                 case 'Start':

@@ -6,14 +6,25 @@
  *
  *****************************************************************************/
 
+import { container } from 'tsyringe';
 import EventEmitter from 'events';
 import WebSocket from 'ws';
-import { WebSocketData } from 'aas-core';
+import { LiveRequest, noop, WebSocketData } from 'aas-core';
 import { SocketSubscription } from './socket-subscription.js';
+import { AAS_INDEX } from '../index/aas-index.js';
+import { EndpointClientFactory } from '../client/endpoint-client-factory.js';
 
-export class SocketClient extends EventEmitter {
+export type SocketClientEventMap = {
+    close: [client: SocketClient, code: number, reason: string];
+    error: [client: SocketClient, error: Error];
+};
+
+export class SocketClient extends EventEmitter<SocketClientEventMap> {
+    private readonly index = container.resolve(AAS_INDEX);
+    private readonly clientFactory = container.resolve(EndpointClientFactory);
     private readonly ws: WebSocket;
-    private readonly subscriptions = new Map<string, SocketSubscription>();
+    private subscription?: SocketSubscription;
+    private closed = false;
 
     public constructor(ws: WebSocket) {
         super();
@@ -24,47 +35,75 @@ export class SocketClient extends EventEmitter {
         this.ws.on('error', this.onError);
     }
 
-    public has(name: string): boolean {
-        return this.subscriptions.has(name);
-    }
+    public send(data: WebSocketData): void {
+        if (this.closed) {
+            return;
+        }
 
-    public subscribe(name: string, subscription: SocketSubscription): void {
-        subscription.open();
-        this.subscriptions.set(name, subscription);
-    }
-
-    public notify(data: WebSocketData): void {
         return this.ws.send(JSON.stringify(data));
     }
 
     public close(): void {
-        this.ws.off('message', this.onMessage);
-        this.ws.off('close', this.onClose);
-        this.ws.off('error', this.onError);
+        if (this.closed) {
+            return;
+        }
+
+        this.closed = true;
         this.ws.close();
     }
 
-    private onMessage = (rawData: WebSocket.RawData): void => {
-        let data: WebSocketData;
-        if (rawData instanceof Buffer) {
-            data = JSON.parse(rawData.toString());
-            this.emit('message', data, this);
+    private onMessage = async (rawData: WebSocket.RawData): Promise<void> => {
+        if (this.closed) {
+            return;
+        }
+
+        try {
+            const data = Buffer.isBuffer(rawData)
+                ? rawData
+                : rawData instanceof ArrayBuffer
+                  ? Buffer.from(rawData)
+                  : Buffer.concat(rawData);
+
+            const message = JSON.parse(data.toString()) as WebSocketData;
+            if (message.type === 'LiveRequest') {
+                const data = message.data as LiveRequest;
+
+                const endpoint = await this.index.getEndpoint(data.endpoint);
+                const document = await this.index.get(data.endpoint, 'AssetAdministrationShell', data.id);
+                const client = this.clientFactory.create(endpoint);
+                await client.open();
+                const env = await client.getEnvironment(document.address);
+                this.subscribe(client.createSubscription(this, data, env));
+            }
+        } catch (error) {
+            noop(error);
         }
     };
 
-    private onClose = (code: number, reason: string): void => {
-        this.ws.removeAllListeners();
-
-        for (const subscription of this.subscriptions.values()) {
-            subscription.close();
+    private subscribe(subscription: SocketSubscription): void {
+        if (this.closed) {
+            throw new Error('Cannot subscribe to a closed SocketClient.');
         }
 
-        this.subscriptions.clear();
+        this.subscription?.close();
+        subscription.open();
+        this.subscription = subscription;
+    }
 
-        this.emit('close', code, reason, this);
+    private onClose = (code: number, reason: Buffer): void => {
+        this.closed = true;
+        this.ws.off('message', this.onMessage);
+        this.ws.off('close', this.onClose);
+        this.ws.off('error', this.onError);
+        this.subscription?.close();
+        this.emit('close', this, code, reason.toString());
     };
 
     private onError = (error: Error): void => {
-        this.emit('error', error, this);
+        this.ws.off('message', this.onMessage);
+        this.ws.off('close', this.onClose);
+        this.ws.off('error', this.onError);
+        this.subscription?.close();
+        this.emit('error', this, error);
     };
 }

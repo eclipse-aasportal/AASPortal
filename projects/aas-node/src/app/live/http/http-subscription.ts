@@ -59,7 +59,7 @@ export class HttpSubscription extends SocketSubscription {
         }
 
         if (nodes.length > 0) {
-            this.socket.notify({
+            this.socket.send({
                 type: 'LiveNode[]',
                 data: nodes,
             });
