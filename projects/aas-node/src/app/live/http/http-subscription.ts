@@ -18,7 +18,7 @@ export class HttpSubscription extends SocketSubscription {
     private timeoutId?: NodeJS.Timeout;
 
     public constructor(
-        private readonly api: ApiClient,
+        private readonly client: ApiClient,
         private readonly socket: SocketClient,
         message: LiveRequest,
         env: aas.Environment,
@@ -26,7 +26,7 @@ export class HttpSubscription extends SocketSubscription {
         super();
         const aas = env.assetAdministrationShells?.at(0);
         this.items = aas
-            ? message.nodes.map(node => new HttpSocketItem(node, api.resolveNodeId(aas, node.nodeId)))
+            ? message.nodes.map(node => new HttpSocketItem(node, client.resolveNodeId(aas, node.nodeId)))
             : [];
     }
 
@@ -39,6 +39,7 @@ export class HttpSubscription extends SocketSubscription {
     }
 
     public close(): void {
+        this.client.close();
         if (this.timeoutId) {
             clearTimeout(this.timeoutId);
             this.timeoutId = undefined;
@@ -49,7 +50,7 @@ export class HttpSubscription extends SocketSubscription {
         const nodes: Array<LiveNode> = [];
         for (const item of this.items) {
             try {
-                const value = await this.api.readValue(item.url, item.node.valueType);
+                const value = await this.client.readValue(item.url, item.node.valueType);
                 item.node.value = changeType(value, item.node.valueType);
                 item.node.timeStamp = Date.now();
                 nodes.push(item.node);

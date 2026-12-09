@@ -52,7 +52,7 @@ describe('EndpointController', () => {
         index.getEndpoints.mockResolvedValue([]);
         index.getEndpointCount.mockResolvedValue(1);
 
-        socket = createSpyObj<WSServer>(['notify', 'send', 'on']);
+        socket = createSpyObj<WSServer>(['broadcast']);
         scanner = createSpyObj<ScanClient>(['ping', 'startScan', 'cancelScan', 'dispose']);
         scanner.startScan.mockResolvedValue();
 

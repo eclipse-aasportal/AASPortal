@@ -24,24 +24,22 @@ import { SocketClient } from '../socket-client.js';
 import { SocketSubscription } from '../socket-subscription.js';
 
 export class OpcuaSubscription extends SocketSubscription {
-    private readonly server: OpcuaClient;
     private readonly items: OpcuaSocketItem[];
     private subscription?: ClientSubscription;
 
     public constructor(
         private readonly logger: Logger,
-        client: SocketClient,
-        server: OpcuaClient,
+        private readonly socket: SocketClient,
+        private readonly client: OpcuaClient,
         nodes: LiveNode[],
     ) {
         super();
 
-        this.server = server;
-        this.items = nodes.map(node => new OpcuaSocketItem(logger, client, node));
+        this.items = nodes.map(node => new OpcuaSocketItem(logger, this.socket, node));
     }
 
     public open(): void {
-        this.subscription = ClientSubscription.create(this.server.getSession(), {
+        this.subscription = ClientSubscription.create(this.client.getSession(), {
             requestedPublishingInterval: 1000,
             requestedLifetimeCount: 100,
             requestedMaxKeepAliveCount: 10,
@@ -93,6 +91,8 @@ export class OpcuaSubscription extends SocketSubscription {
 
             this.subscription.terminate();
         }
+
+        this.client.close();
     }
 
     private onSubscriptionStarted = (subscriptionId: number): void => {

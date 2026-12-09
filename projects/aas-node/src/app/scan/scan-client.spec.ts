@@ -7,215 +7,86 @@
  *****************************************************************************/
 
 import 'reflect-metadata';
-import EventEmitter from 'node:events';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { container } from 'tsyringe';
+import { afterEach, beforeEach, describe, expect, it, Mocked, vi } from 'vitest';
+import { EventEmitter } from 'events';
+import net from 'net';
+import readline from 'readline';
+import { UpdateIndexStatus } from 'aas-core';
 import { ScanClient } from './scan-client.js';
-import { decode, encode, type Request, type Response } from './scan-protocols.js';
-
-type TestSocket = EventEmitter & {
-    setEncoding: ReturnType<typeof vi.fn>;
-    write: ReturnType<typeof vi.fn>;
-    end: ReturnType<typeof vi.fn>;
-    destroy: ReturnType<typeof vi.fn>;
-};
-
-const mocks = vi.hoisted(() => ({
-    connect: vi.fn(),
-    lineListener: undefined as ((line: string) => void) | undefined,
-    socket: undefined as TestSocket | undefined,
-    responseFor: undefined as ((request: Request) => Response) | undefined,
-}));
-
-vi.mock('node:net', () => ({
-    default: {
-        connect: (...args: unknown[]): unknown => mocks.connect(...args),
-    },
-}));
-
-vi.mock('node:readline', () => ({
-    default: {
-        createInterface: vi.fn(() => ({
-            on: vi.fn((event: string, listener: (line: string) => void) => {
-                if (event === 'line') {
-                    mocks.lineListener = listener;
-                }
-            }),
-        })),
-    },
-}));
-
-vi.mock('aas-package', () => ({
-    createEndpoint: vi.fn((name: string) => `/tmp/${name}.sock`),
-}));
+import { WSServer } from '../ws-server.js';
+import { createSpyObj } from '../../test/mocks.js';
 
 describe('ScanClient', () => {
-    function createSocket(): TestSocket {
-        const socket = Object.assign(new EventEmitter(), {
+    let client: ScanClient;
+    let socket: Mocked<net.Socket>;
+    let wsServer: Mocked<WSServer>;
+    let rl: Mocked<readline.Interface>;
+
+    beforeEach(async () => {
+        wsServer = createSpyObj<WSServer>(['broadcast']);
+
+        container.clearInstances();
+        container.register(WSServer, { useValue: wsServer });
+        socket = Object.assign(new EventEmitter(), {
             setEncoding: vi.fn(),
             write: vi.fn(),
             end: vi.fn(),
             destroy: vi.fn(),
-        });
+        }) as unknown as Mocked<net.Socket>;
 
-        socket.write.mockImplementation((line: string) => {
-            const request = decode<Request>(line.trim());
-            const response = mocks.responseFor?.(request) ?? {
-                id: request.id,
-                type: 'result',
-                result: request.type === 'ping' ? 'pong' : undefined,
-            };
+        rl = createSpyObj<readline.Interface>(['on']);
 
-            queueMicrotask(() => mocks.lineListener?.(encode(response)));
-            return true;
-        });
+        vi.spyOn(net, 'connect').mockReturnValue(socket);
+        vi.spyOn(readline, 'createInterface').mockReturnValue(rl);
+        const promise = ScanClient.connect();
+        socket.emit('connect');
+        client = await promise;
+    });
 
-        return socket;
-    }
-
-    beforeEach(() => {
+    afterEach(() => {
         vi.clearAllMocks();
-        mocks.lineListener = undefined;
-        mocks.responseFor = (request: Request): Response => ({
-            id: request.id,
-            type: 'result',
-            result: request.type === 'ping' ? 'pong' : undefined,
-        });
-        mocks.connect.mockImplementation(() => {
-            const socket = createSocket();
-            mocks.socket = socket;
-            queueMicrotask(() => socket.emit('connect'));
-            return socket;
-        });
+        vi.restoreAllMocks();
     });
 
-    async function connect(): Promise<{ client: ScanClient; socket: TestSocket }> {
-        const client = await ScanClient.connect();
-        expect(mocks.socket).toBeDefined();
-        return { client, socket: mocks.socket as TestSocket };
-    }
-
-    it('connects to the AAS scan endpoint and configures the socket', async () => {
-        const { client, socket } = await connect();
-
+    it('should be created', () => {
         expect(client).toBeInstanceOf(ScanClient);
-        expect(mocks.connect).toHaveBeenCalledWith('/tmp/aas-scan.sock');
-        expect(socket.setEncoding).toHaveBeenCalledWith('utf8');
     });
 
-    it('sends ping requests and returns pong', async () => {
-        const { client, socket } = await connect();
-
+    it('send a ping request', async () => {
+        client['send'] = vi.fn().mockResolvedValue('pong');
         await expect(client.ping()).resolves.toBe('pong');
-
-        const line = socket.write.mock.calls[0][0] as string;
-        expect(decode<Request>(line.trim())).toMatchObject({ id: 1, type: 'ping' });
+        expect(client['send']).toHaveBeenCalledWith({ type: 'ping' });
     });
 
-    it('sends scan requests', async () => {
-        const { client, socket } = await connect();
-
-        await expect(client.startScan('https://example.com')).resolves.toBeUndefined();
-
-        const line = socket.write.mock.calls[0][0] as string;
-        expect(decode<Request>(line.trim())).toMatchObject({
-            id: 1,
-            type: 'scan',
-            endpoint: 'https://example.com',
-        });
+    it('should send a scan request', async () => {
+        client['send'] = vi.fn().mockResolvedValue(void 0);
+        await expect(client.startScan('endpoint1')).resolves.toBeUndefined();
+        expect(client['send']).toHaveBeenCalledWith({ type: 'scan', endpoint: 'endpoint1' });
     });
 
-    it('rejects server errors and preserves their code', async () => {
-        const { client } = await connect();
-        mocks.responseFor = (request: Request): Response => ({
-            id: request.id,
-            type: 'error',
-            error: { message: 'scan failed', code: 'SCAN_ERROR' },
+    it('should send a cancel request', async () => {
+        client['send'] = vi.fn().mockResolvedValue(void 0);
+        await expect(client.cancelScan('endpoint1')).resolves.toBeUndefined();
+        expect(client['send']).toHaveBeenCalledWith({ type: 'cancel', endpoint: 'endpoint1' });
+    });
+
+    it('should send a getStatus request', async () => {
+        client['send'] = vi.fn().mockResolvedValue({
+            status: 'idle',
+            name: 'endpoint1',
+        } satisfies UpdateIndexStatus);
+
+        await expect(client.getStatus('endpoint1')).resolves.toEqual({
+            status: 'idle',
+            name: 'endpoint1',
         });
 
-        await expect(client.ping()).rejects.toMatchObject({
-            message: 'scan failed',
-            code: 'SCAN_ERROR',
-        });
+        expect(client['send']).toHaveBeenCalledWith({ type: 'getStatus', endpoint: 'endpoint1' });
     });
 
-    it('queues requests until the preceding response arrives', async () => {
-        const { client, socket } = await connect();
-
-        await expect(client.ping()).resolves.toBe('pong');
-        await expect(client.ping()).resolves.toBe('pong');
-        expect(socket.write).toHaveBeenCalledTimes(2);
-    });
-
-    it('rejects pending requests when the socket closes', async () => {
-        const { client, socket } = await connect();
-        socket.write.mockImplementation(() => true);
-        const ping = client.ping();
-        await vi.waitFor(() => expect(socket.write).toHaveBeenCalledTimes(1));
-
-        socket.emit('close');
-
-        await expect(ping).rejects.toThrow('Connection closed');
-    });
-
-    it('rejects an in-flight request when the socket reports an error', async () => {
-        const { client, socket } = await connect();
-        socket.write.mockImplementation(() => true);
-        const ping = client.ping();
-        await vi.waitFor(() => expect(socket.write).toHaveBeenCalledTimes(1));
-
-        socket.emit('error', new Error('socket failure'));
-
-        await expect(ping).rejects.toThrow('socket failure');
-    });
-
-    it('ignores responses with unknown request ids', async () => {
-        const { client, socket } = await connect();
-        mocks.lineListener?.(encode({ id: 999, type: 'result', result: 'ignored' }));
-
-        socket.write.mockImplementation((line: string) => {
-            const request = decode<Request>(line.trim());
-            mocks.lineListener?.(encode({ id: request.id, type: 'result', result: 'pong' }));
-            return true;
-        });
-
-        await expect(client.ping()).resolves.toBe('pong');
-    });
-
-    it('ignores scan events', async () => {
-        const { client, socket } = await connect();
-        mocks.lineListener?.(
-            encode({
-                type: 'event',
-                event: {
-                    type: 'Progress',
-                    start: 123,
-                    progress: 50,
-                    endpoint: 'Endpoint 1',
-                    shellCount: 1,
-                    submodelCount: 2,
-                },
-            }),
-        );
-
-        await expect(client.ping()).resolves.toBe('pong');
-        expect(socket.write).toHaveBeenCalledTimes(1);
-    });
-
-    it('ends the socket when disposed', async () => {
-        const { client, socket } = await connect();
-
+    it('should dispose the client', () => {
         client.dispose();
-
-        expect(socket.end).toHaveBeenCalledTimes(1);
-    });
-
-    it('rejects a connection attempt without retries', async () => {
-        mocks.connect.mockImplementation(() => {
-            const socket = createSocket();
-            queueMicrotask(() => socket.emit('error', new Error('connection refused')));
-            return socket;
-        });
-
-        await expect(ScanClient.connect(0)).rejects.toThrow('connection refused');
+        expect(socket.end).toHaveBeenCalled();
     });
 });

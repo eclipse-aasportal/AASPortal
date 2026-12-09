@@ -81,10 +81,6 @@ export class SocketClient extends EventEmitter<SocketClientEventMap> {
     };
 
     private subscribe(subscription: SocketSubscription): void {
-        if (this.closed) {
-            throw new Error('Cannot subscribe to a closed SocketClient.');
-        }
-
         this.subscription?.close();
         subscription.open();
         this.subscription = subscription;
