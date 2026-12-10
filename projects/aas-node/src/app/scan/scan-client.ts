@@ -12,14 +12,14 @@ import readline from 'node:readline';
 import { createEndpoint } from 'aas-package';
 import { UpdateIndexStatus } from 'aas-core';
 import { encode, decode, type Request, type RequestPayload, type Response } from './scan-protocols.js';
-import { WSServer } from '../ws-server.js';
+import { Server } from '../server.js';
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void };
 
 export const SCAN_CLIENT: InjectionToken<ScanClient> = Symbol('SCAN_CLIENT');
 
 export class ScanClient implements Disposable {
-    private readonly sender = container.resolve(WSServer);
+    private readonly sender = container.resolve(Server);
     private readonly rl: readline.Interface;
     private readonly pending = new Map<number, Pending>();
     private nextId = 1;

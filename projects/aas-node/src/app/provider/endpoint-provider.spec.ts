@@ -16,14 +16,14 @@ import { EndpointProvider } from './endpoint-provider.js';
 import { AASIndex } from '../index/aas-index.js';
 import { container } from 'tsyringe';
 import { AAS_INDEX } from '../index/aas-index.js';
-import { WSServer } from '../ws-server.js';
+import { Server } from '../server.js';
 import { ScanClient, SCAN_CLIENT } from '../scan/scan-client.js';
 
 describe('EndpointController', () => {
     let provider: EndpointProvider;
     let index: Mocked<AASIndex>;
     let clientFactory: Mocked<EndpointClientFactory>;
-    let socket: Mocked<WSServer>;
+    let socket: Mocked<Server>;
     let scanner: Mocked<ScanClient>;
 
     const endpoint: AASEndpoint = {
@@ -52,7 +52,7 @@ describe('EndpointController', () => {
         index.getEndpoints.mockResolvedValue([]);
         index.getEndpointCount.mockResolvedValue(1);
 
-        socket = createSpyObj<WSServer>(['broadcast']);
+        socket = createSpyObj<Server>(['broadcast']);
         scanner = createSpyObj<ScanClient>(['ping', 'startScan', 'cancelScan', 'dispose']);
         scanner.startScan.mockResolvedValue();
 
@@ -60,7 +60,7 @@ describe('EndpointController', () => {
         container.registerInstance(EndpointClientFactory, clientFactory);
         container.registerInstance(AAS_INDEX, index);
         container.registerSingleton(EndpointProvider);
-        container.registerInstance(WSServer, socket);
+        container.registerInstance(Server, socket);
         container.registerInstance(SCAN_CLIENT, scanner);
 
         provider = container.resolve(EndpointProvider);

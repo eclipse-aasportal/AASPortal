@@ -14,20 +14,20 @@ import net from 'net';
 import readline from 'readline';
 import { UpdateIndexStatus } from 'aas-core';
 import { ScanClient } from './scan-client.js';
-import { WSServer } from '../ws-server.js';
+import { Server } from '../server.js';
 import { createSpyObj } from '../../test/mocks.js';
 
 describe('ScanClient', () => {
     let client: ScanClient;
     let socket: Mocked<net.Socket>;
-    let wsServer: Mocked<WSServer>;
+    let wsServer: Mocked<Server>;
     let rl: Mocked<readline.Interface>;
 
     beforeEach(async () => {
-        wsServer = createSpyObj<WSServer>(['broadcast']);
+        wsServer = createSpyObj<Server>(['broadcast']);
 
         container.clearInstances();
-        container.register(WSServer, { useValue: wsServer });
+        container.register(Server, { useValue: wsServer });
         socket = Object.assign(new EventEmitter(), {
             setEncoding: vi.fn(),
             write: vi.fn(),

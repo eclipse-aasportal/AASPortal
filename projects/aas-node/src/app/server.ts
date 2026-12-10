@@ -23,7 +23,7 @@ import { SocketClient } from './live/socket-client.js';
 const DELAY_MS = 1000;
 
 @singleton()
-export class WSServer implements Disposable {
+export class Server implements Disposable {
     private readonly app = container.resolve(App);
     private readonly variable = container.resolve(Variable);
     private readonly logger = container.resolve(LOGGER);

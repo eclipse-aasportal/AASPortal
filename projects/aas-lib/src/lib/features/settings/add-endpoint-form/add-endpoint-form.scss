@@ -5,11 +5,3 @@
  * zur Foerderung der angewandten Forschung e.V.
  *
  *****************************************************************************/
-
-.btn-primary:disabled,
-.btn-primary.disabled {
-  --bs-btn-disabled-bg: var(--bs-secondary-bg);
-  --bs-btn-disabled-color: var(--bs-secondary-color);
-  --bs-btn-disabled-border-color: var(--bs-border-color);
-  --bs-btn-disabled-opacity: 1;
-}

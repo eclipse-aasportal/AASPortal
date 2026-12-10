@@ -7,7 +7,7 @@ export default defineConfig({
             include: ['src/app'],
             reportsDirectory: './coverage',
             reporter: ['text-summary', 'json'],
-            exclude: ['src/app/aas-node.ts', 'src/app/scan/scan-server.ts'],
+            exclude: ['src/app/aas-node.ts', 'src/app/server.ts', 'src/app/scan/scan-server.ts'],
         },
         environment: 'node',
         include: ['src/**/*.spec.ts'],

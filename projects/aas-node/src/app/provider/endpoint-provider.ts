@@ -11,14 +11,14 @@ import { AASEndpoint, UpdateIndexStatus } from 'aas-core';
 
 import { EndpointClientFactory } from '../client/endpoint-client-factory.js';
 import { AAS_INDEX } from '../index/aas-index.js';
-import { WSServer } from '../ws-server.js';
+import { Server } from '../server.js';
 import { SCAN_CLIENT } from '../scan/scan-client.js';
 
 @singleton()
 export class EndpointProvider {
     private readonly clientFactory = container.resolve(EndpointClientFactory);
     private readonly index = container.resolve(AAS_INDEX);
-    private readonly socket = container.resolve(WSServer);
+    private readonly socket = container.resolve(Server);
     private readonly scanner = container.resolve(SCAN_CLIENT);
 
     /**
