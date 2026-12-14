@@ -11,13 +11,11 @@ import { ActivatedRoute, RouterLink, RouterLinkActive, RouterOutlet } from '@ang
 import { NgbNav, NgbNavItem, NgbNavLink } from '@ng-bootstrap/ng-bootstrap/nav';
 import { NgbCollapse } from '@ng-bootstrap/ng-bootstrap/collapse';
 import { AsyncPipe, NgTemplateOutlet } from '@angular/common';
-import { Subscription } from 'rxjs';
 import { TranslatePipe } from '@ngx-translate/core';
-import { noop } from 'aas-core';
-import { NotifyComponent, ProgressComponent, ToolbarService, WebSocketService, WINDOW } from 'aas-lib';
+import { noop, Stats, StatsSchema } from 'aas-core';
+import { NotifyComponent, ProgressComponent, ToolbarService, WINDOW } from 'aas-lib';
 
 import { environment } from '../../environments/environment';
-import { Stats } from '../types';
 import { AuthComponent } from '../auth/auth.component';
 
 export const enum LinkId {
@@ -53,20 +51,31 @@ export interface LinkDescriptor {
         TranslatePipe,
     ],
 })
-export class MainComponent implements OnInit, OnDestroy {
+export class MainComponent implements OnDestroy {
     private readonly toolbar = inject(ToolbarService);
     private readonly window = inject(WINDOW);
-    private readonly webSocket = inject(WebSocketService);
+    private readonly eventSource: EventSource;
 
-    private readonly subscription: Subscription;
-    private readonly stats$ = signal<Stats>({ packages: NaN, shells: NaN, submodels: NaN, conceptDescriptions: NaN });
+    private readonly _stats = signal<Stats>({ packages: NaN, shells: NaN, submodels: NaN, conceptDescriptions: NaN });
 
     public constructor() {
-        this.subscription = this.webSocket.getMessages().subscribe(data => {
-            if (data.type === 'stats') {
-                this.stats$.set(data.data as Stats);
+        this.eventSource = new EventSource('/api/events', { withCredentials: true });
+        this.eventSource.onmessage = event => {
+            if (!event.data) {
+                return;
             }
-        });
+
+            const result = StatsSchema.safeParse(JSON.parse(event.data));
+            if (!result.success) {
+                return;
+            }
+
+            this._stats.set(result.data);
+        };
+
+        this.eventSource.onerror = error => {
+            console.error('EventSource error:', error);
+        };
     }
 
     public readonly isMenuCollapsed = signal(true);
@@ -103,15 +112,10 @@ export class MainComponent implements OnInit, OnDestroy {
         return url;
     });
 
-    public readonly stats = this.stats$.asReadonly();
-
-    public ngOnInit(): void {
-        this.webSocket.sendMessage({ type: 'getStats', data: null });
-    }
+    public readonly stats = this._stats.asReadonly();
 
     public ngOnDestroy(): void {
-        this.subscription.unsubscribe();
-        this.webSocket.closeConnection();
+        this.eventSource.close();
     }
 
     public onKeyDown($event: KeyboardEvent): void {

@@ -7,6 +7,7 @@ export default defineConfig({
             include: ['src/app/**/*.ts'],
             reportsDirectory: './coverage',
             reporter: ['text-summary', 'json'],
+            exclude: ['src/app/server.ts'],
         },
         environment: 'node',
         include: ['src/app/**/*.spec.ts'],

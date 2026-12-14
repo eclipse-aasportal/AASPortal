@@ -9,7 +9,6 @@
 import net from 'net';
 import readline from 'readline';
 import { existsSync, unlinkSync } from 'fs';
-import { noop } from 'aas-core';
 import { LogMessage } from './logger.js';
 
 const endpoint = process.env.LOG_ENDPOINT;
@@ -77,11 +76,11 @@ const server = net.createServer(socket => {
     });
 
     socket.on('close', () => {
-        noop();
+        handle({ type: 'info', text: 'socket closed', timestamp: Date.now(), pid: process.pid });
     });
 
-    socket.on('error', () => {
-        noop();
+    socket.on('error', error => {
+        handle({ type: 'error', text: `${error.message}`, timestamp: Date.now(), pid: process.pid });
     });
 });
 

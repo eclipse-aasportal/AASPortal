@@ -26,7 +26,6 @@ vi.mock('net', () => ({
 }));
 
 vi.mock('fs', () => ({ existsSync: mocks.existsSync, unlinkSync: mocks.unlinkSync }));
-vi.mock('aas-core', () => ({ noop: vi.fn() }));
 
 describe('log server', () => {
     const endpoint = '/tmp/test-log.sock';

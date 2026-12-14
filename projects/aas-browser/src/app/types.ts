@@ -6,6 +6,8 @@
  *
  *****************************************************************************/
 
+import * as z from 'zod';
+
 /** Environment variables */
 export interface Environment {
     production: boolean;
@@ -25,10 +27,3 @@ export type Cursor = {
     previous: string | null | undefined;
     next: string | null | undefined;
 };
-
-export interface Stats {
-    packages: number;
-    shells: number;
-    submodels: number;
-    conceptDescriptions: number;
-}

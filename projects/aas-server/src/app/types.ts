@@ -6,28 +6,6 @@
  *
  *****************************************************************************/
 
-/** The Websocket data. */
-export type WebSocketData = {
-    /** The message type. */
-    type: string;
-    /** The data. */
-    data: unknown;
-};
-
-/** JSON web token private claim. */
-export type JWTPayload = {
-    /** user identifier (email) */
-    sub?: string;
-    /** user name */
-    name?: string;
-    /** expiration */
-    exp?: number;
-    /** not used */
-    iat?: number;
-    /** The roles that the user has. */
-    roles?: string[];
-};
-
 /**
  * Represents the current position in the table.
  * - if previous and next are undefined, this indicates that the cursor is at the beginning.
@@ -36,15 +14,6 @@ export type JWTPayload = {
 export type Cursor = {
     previous?: string | null;
     next?: string | null;
-};
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export type ListenerFn = (...args: any[]) => void;
-
-export type Stats = {
-    shells: number;
-    submodels: number;
-    conceptDescriptions: number;
 };
 
 /** The Level modifier indicates the depth of the structure of the response or input content. */

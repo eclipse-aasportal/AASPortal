@@ -334,3 +334,13 @@ export type PackageDescription = {
     /** The unique package identifier. */
     packageId: string;
 };
+
+/** Schema for validating statistics related to packages, shells, submodels, and concept descriptions. */
+export const StatsSchema = z.object({
+    packages: z.number().positive(),
+    shells: z.number().positive(),
+    submodels: z.number().positive(),
+    conceptDescriptions: z.number().positive(),
+});
+
+export type Stats = z.infer<typeof StatsSchema>;

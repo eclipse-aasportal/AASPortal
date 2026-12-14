@@ -6,22 +6,20 @@
  *
  *****************************************************************************/
 
-import { inject, singleton } from 'tsyringe';
+import { container, singleton } from 'tsyringe';
 import path, { join } from 'path';
 import fs from 'fs';
 
-import { Stats, WebSocketData } from '../types.js';
 import { Variable } from '../variable.js';
 import { DatabaseData, Index, Table } from './database-types.js';
 import { SubmodelTable } from './submodel-table.js';
 import { ConceptDescriptionTable } from './concept-description-table.js';
 import { AssetAdministrationShellTable } from './asset-administration-shell-table.js';
-import { WSServer } from '../ws-server.js';
-import { SocketClient } from '../socket-client.js';
 import { DatabaseCommand } from './database-command.js';
 import { DatabaseIndex } from './database-index.js';
 import { DatabaseTable } from './database-table.js';
 import { restoreDir, restoreFile } from '../utilities.js';
+import { EventService } from '../event-service.js';
 
 type Memento = {
     addedFiles?: string[];
@@ -40,13 +38,14 @@ const CAPACITY = 100;
  */
 @singleton()
 export class Database {
+    private readonly eventService = container.resolve(EventService);
+    private readonly variable = container.resolve(Variable);
     private readonly commandQueue: DatabaseCommand[] = [];
     private readonly connection: Promise<Connection>;
     private _hasDatabase = true;
     private memento?: Memento;
-    private wsServer?: WSServer;
 
-    public constructor(@inject(Variable) private readonly variable: Variable) {
+    public constructor() {
         this.rootDir = this.variable.DATA;
         this.tmpDir = join(this.variable.DATA, 'tmp');
         this.connection = this.connect();
@@ -89,11 +88,6 @@ export class Database {
 
     public async ready(): Promise<void> {
         await this.connection;
-    }
-
-    public start(wsServer: WSServer): void {
-        this.wsServer = wsServer;
-        wsServer.on('message', this.wsServerOnMessage);
     }
 
     public async hasDatabase(): Promise<boolean> {
@@ -204,13 +198,11 @@ export class Database {
      * The data sent conforms to the `Stats` interface.
      */
     public notifyStatsChanged(): void {
-        this.wsServer?.notify({
-            type: 'stats',
-            data: {
-                shells: this.shells.size,
-                submodels: this.submodels.size,
-                conceptDescriptions: this.conceptDescriptions.size,
-            } satisfies Stats,
+        this.eventService.broadcast({
+            packages: this.packageIndex.size,
+            shells: this.shells.size,
+            submodels: this.submodels.size,
+            conceptDescriptions: this.conceptDescriptions.size,
         });
     }
 
@@ -456,17 +448,4 @@ export class Database {
         const file = path.join(this.variable.DATA, 'db.json');
         return fs.promises.writeFile(file, JSON.stringify(data));
     }
-
-    private wsServerOnMessage = (data: WebSocketData, client: SocketClient): void => {
-        if (data.type === 'getStats') {
-            client.notify({
-                type: 'stats',
-                data: {
-                    shells: this.shells.size,
-                    submodels: this.submodels.size,
-                    conceptDescriptions: this.conceptDescriptions.size,
-                } satisfies Stats,
-            });
-        }
-    };
 }

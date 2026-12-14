@@ -21,6 +21,8 @@ import { LOGGER, requestLogger } from 'aas-package';
 import { Variable } from './variable.js';
 import { RegisterRoutes } from './routes/routes.js';
 import { errorHandler } from './error-handler.js';
+import { EventService } from './event-service.js';
+import { Database } from './db/database.js';
 
 const shutdownTime = 15000;
 
@@ -28,6 +30,8 @@ const shutdownTime = 15000;
 export class App {
     private readonly logger = container.resolve(LOGGER);
     private readonly variable: Variable = container.resolve(Variable);
+    private readonly eventService = container.resolve(EventService);
+    private readonly database = container.resolve(Database);
     private swaggerHtml?: string;
 
     public constructor() {
@@ -74,6 +78,25 @@ export class App {
 
         this.app.use('/long-response', (req, res) => {
             setTimeout(() => res.send('Finally! OK'), shutdownTime);
+        });
+
+        this.app.get('/api/events', (req, res) => {
+            res.setHeader('Content-Type', 'text/event-stream');
+            res.setHeader('Cache-Control', 'no-cache');
+            res.setHeader('Connection', 'keep-alive');
+            res.flushHeaders();
+
+            this.eventService.registerClient(res);
+            this.eventService.emit(res, {
+                packages: this.database.packageIndex.size,
+                shells: this.database.shells.size,
+                submodels: this.database.submodels.size,
+                conceptDescriptions: this.database.conceptDescriptions.size,
+            });
+
+            req.on('close', () => {
+                this.eventService.unregisterClient(res);
+            });
         });
 
         RegisterRoutes(this.app, { multer: multer({ dest: os.tmpdir() }) });
