@@ -6,9 +6,9 @@
  *
  *****************************************************************************/
 
-import { aas, AASDocument, AASEndpoint, ApplicationError, LiveRequest, PagedResult } from 'aas-core';
+import { aas, AASDocument, AASEndpoint, ApplicationError, LiveData, PagedResult } from 'aas-core';
 import { Logger } from 'aas-package';
-import { SocketClient } from '../live/socket-client.js';
+import { WebSocket } from 'ws';
 import { SocketSubscription } from '../live/socket-subscription.js';
 import { thumbnailToObjectUrl } from '../utilities.js';
 import { AASIndex } from '../index/aas-index.js';
@@ -154,15 +154,10 @@ export abstract class EndpointClient {
 
     /**
      * Creates a WebSocket subscription.
-     * @param client The client.
-     * @param request The request.
-     * @param env The AAS environment.
+     * @param socket The client.
+     * @param data The live data.
      */
-    public abstract createSubscription(
-        client: SocketClient,
-        request: LiveRequest,
-        env: aas.Environment,
-    ): SocketSubscription;
+    public abstract createSubscription(socket: WebSocket, data: LiveData): SocketSubscription;
 
     /**
      * Downloads an aasx package form the current source.

@@ -42,39 +42,9 @@ export type CommandName =
     | 'GetSubmodelConceptDescriptionIds'
     | 'SetSubmodelConceptDescriptionIds';
 
-export interface ChannelData {
-    id: number;
-    type: 'command' | 'response' | 'error';
-}
+export type AASDocumentUpdate = Partial<Omit<AASDocument, 'id' | 'endpoint'>>;
 
-export interface ChannelCommand extends ChannelData {
-    type: 'command';
-    name: CommandName;
-    args: Record<string, unknown>;
-}
-
-export interface ChannelResponse extends ChannelData {
-    type: 'response';
-    name: CommandName;
-    result: unknown;
-}
-
-export interface ChannelError extends ChannelData {
-    type: 'error';
-    message: string;
-}
-
-export function isChannelCommand(data: ChannelData): data is ChannelCommand {
-    return data.type === 'command';
-}
-
-export function isChannelResponse(data: ChannelData): data is ChannelResponse {
-    return data.type === 'response';
-}
-
-export function isChannelError(data: ChannelData): data is ChannelError {
-    return data.type === 'error';
-}
+export type AASDocumentUpdateKey = keyof Omit<AASDocument, 'id' | 'endpoint' | 'content'>;
 
 /**
  * Represents an index of Asset Administration Shells.
@@ -167,9 +137,11 @@ export interface AASIndex {
     /**
      * Updates an AAS document.
      *
+     * @param endpoint The AAS endpoint name.
+     * @param id The AAS identifier.
      * @param document The updated AAS document.
      */
-    update(document: AASDocument): Promise<void>;
+    update(endpoint: string, id: string, document: AASDocumentUpdate): Promise<void>;
 
     /**
      * Inserts a new AAS document.

@@ -8,13 +8,13 @@
 
 import 'reflect-metadata';
 import { afterEach, beforeEach, describe, expect, it, Mocked, vitest } from 'vitest';
+import { WebSocket } from 'ws';
 import { CallMethodRequestLike, CallMethodResult, ClientSession, OPCUAClient, StatusCodes, Variant } from 'node-opcua';
 import { Logger } from 'aas-package';
-import { LiveRequest, aas } from 'aas-core';
+import { LiveData, aas } from 'aas-core';
 
 import { createSpyObj } from '../../../test/mocks.js';
 import { OpcuaClient } from './opcua-client.js';
-import { SocketClient } from '../../live/socket-client.js';
 import { AASIndex } from '../../index/aas-index.js';
 
 type CallMethod = (methodToCall: CallMethodRequestLike) => Promise<CallMethodResult>;
@@ -114,8 +114,9 @@ describe('OpcuaClient', () => {
 
     describe('createSubscription', () => {
         it('creates a new OpcuaSubscription instance', () => {
-            const request: LiveRequest = {
+            const request: LiveData = {
                 endpoint: 'Test',
+                address: 'address',
                 id: 'opc.tcp://localhost:1234/I4AASServer',
                 nodes: [
                     {
@@ -125,7 +126,7 @@ describe('OpcuaClient', () => {
                 ],
             };
 
-            expect(server.createSubscription(createSpyObj<SocketClient>({}), request)).toBeTruthy();
+            expect(server.createSubscription(createSpyObj<WebSocket>({}), request)).toBeTruthy();
         });
     });
 

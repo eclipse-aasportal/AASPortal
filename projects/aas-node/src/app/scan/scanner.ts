@@ -22,6 +22,25 @@ export class Scanner extends EventEmitter<ScannerEventMap> {
     private readonly index = container.resolve(AAS_INDEX);
     private readonly factory = container.resolve(EndpointScanFactory);
     private readonly jobs = new Map<string, EndpointScan>();
+    private readonly timeouts = new Map<string, NodeJS.Timeout>();
+
+    public constructor() {
+        super();
+
+        this.index.getEndpoints().then(endpoints => {
+            for (const endpoint of endpoints) {
+                if (endpoint.schedule?.type === 'every') {
+                    const ms = endpoint.schedule.values?.at(0);
+                    if (typeof ms === 'number') {
+                        const timeout = setTimeout(async () => {
+                            await this.scan(endpoint);
+                        }, ms);
+                        this.timeouts.set(endpoint.name, timeout);
+                    }
+                }
+            }
+        });
+    }
 
     public async handle(req: Request): Promise<unknown> {
         switch (req.type) {
@@ -41,7 +60,7 @@ export class Scanner extends EventEmitter<ScannerEventMap> {
         }
     }
 
-    private scan(endpoint: AASEndpoint): void {
+    private scan(endpoint: AASEndpoint): Promise<void> {
         const scanner = this.factory.create(endpoint);
         this.jobs.set(endpoint.name, scanner);
         scanner.on('start', this.postStart);
@@ -51,7 +70,7 @@ export class Scanner extends EventEmitter<ScannerEventMap> {
         scanner.on('progress', this.postProgress);
         scanner.on('error', this.onError);
         scanner.on('end', this.postEnd);
-        scanner.scan(this.index, endpoint).finally(() => {
+        return scanner.scan(this.index, endpoint).finally(() => {
             scanner.off('start', this.postStart);
             scanner.off('update', this.postUpdate);
             scanner.off('delete', this.postDelete);

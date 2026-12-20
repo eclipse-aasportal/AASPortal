@@ -6,12 +6,12 @@
  *
  *****************************************************************************/
 
-import { aas, AASEndpoint, convertFromString, DefaultType, LiveRequest } from 'aas-core';
+import { WebSocket } from 'ws';
+import { aas, AASEndpoint, convertFromString, DefaultType, LiveData } from 'aas-core';
 import { Logger } from 'aas-package';
 
 import { HttpClient } from '../../http-client.js';
 import { HttpSubscription } from '../../live/http/http-subscription.js';
-import { SocketClient } from '../../live/socket-client.js';
 import { EndpointClient } from '../endpoint-client.js';
 import { SocketSubscription } from '../../live/socket-subscription.js';
 import { AasxPackage } from '../fs/aasx-package.js';
@@ -74,12 +74,8 @@ export abstract class ApiClient extends EndpointClient {
         return env.assetAdministrationShells?.at(0)?.id;
     }
 
-    public override createSubscription(
-        client: SocketClient,
-        request: LiveRequest,
-        env: aas.Environment,
-    ): SocketSubscription {
-        return new HttpSubscription(this, client, request, env);
+    public override createSubscription(socket: WebSocket, data: LiveData): SocketSubscription {
+        return new HttpSubscription(this, socket, data);
     }
 
     /**

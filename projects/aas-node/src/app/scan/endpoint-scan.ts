@@ -160,7 +160,11 @@ export abstract class EndpointScan extends EventEmitter<EndpointScanEventMap> im
                     this.emit('add', this, b);
                 } else {
                     if (a.idShort !== b.idShort || a.assetId !== b.assetId) {
-                        await index.update({ ...b, thumbnail: a.thumbnail });
+                        await index.update(b.endpoint, b.id, {
+                            idShort: b.idShort,
+                            assetId: b.assetId,
+                            thumbnail: a.thumbnail,
+                        });
                         this.emit('update', this, b);
                     }
 
@@ -205,7 +209,7 @@ export abstract class EndpointScan extends EventEmitter<EndpointScanEventMap> im
                     if (!document.thumbnail || expired) {
                         const thumbnail = await this.getThumbnail(document.address);
                         if (thumbnail) {
-                            await index.update({ ...document, thumbnail, timestamp: this.now });
+                            await index.update(document.endpoint, document.id, { thumbnail, timestamp: this.now });
                             this.emit('update', this, document);
                         }
                     }

@@ -34,7 +34,7 @@ import {
     FilterExpressionParser,
 } from 'aas-core';
 
-import { AASIndex, toAbbreviation, toDocumentId } from './aas-index.js';
+import { AASDocumentUpdate, AASIndex, toAbbreviation, toDocumentId } from './aas-index.js';
 import { Variable } from '../variable.js';
 import { urlToString } from '../utilities.js';
 import { ERRORS } from '../errors.js';
@@ -288,13 +288,13 @@ export class MdbIndex implements AASIndex {
         }
     }
 
-    public async update(document: AASDocument): Promise<void> {
+    public async update(endpoint: string, id: string, document: AASDocumentUpdate): Promise<void> {
         const connection = await this.getConnection();
         try {
             await connection.beginTransaction();
             const [results] = await connection.query<MdbDocument[]>(
                 'SELECT uuid FROM documents WHERE endpoint = ? AND id = ?;',
-                [document.endpoint, document.id],
+                [endpoint, id],
             );
 
             if (results.length === 0) {
@@ -303,17 +303,28 @@ export class MdbIndex implements AASIndex {
             }
 
             const uuid = results[0].uuid;
-            await connection.query<mysql.ResultSetHeader>(
-                'UPDATE documents SET address = ?, idShort = ?, assetId = ?, timestamp = ?, thumbnail = ? WHERE uuid = ?;',
-                [
-                    document.address,
-                    document.idShort,
-                    document.assetId ?? null,
-                    new Date(document.timestamp),
-                    document.thumbnail ?? null,
-                    uuid,
-                ],
-            );
+            const params: mysql.QueryValues = [];
+            const items: string[] = [];
+            if (document.address) {
+                items.push('address = ?');
+                params.push(document.address);
+            } else if (document.assetId) {
+                items.push('assetId = ?');
+                params.push(document.assetId);
+            } else if (document.idShort) {
+                items.push('idShort = ?');
+                params.push(document.idShort);
+            } else if (document.timestamp) {
+                items.push('timestamp = ?');
+                params.push(new Date(document.timestamp));
+            } else if (document.thumbnail) {
+                items.push('thumbnail = ?');
+                params.push(document.thumbnail);
+            }
+
+            const sql = 'UPDATE documents SET ' + items.join(', ') + ' WHERE uuid = ?;';
+            params.push(uuid);
+            await connection.query<mysql.ResultSetHeader>(sql, params);
 
             if (document.content && document.content.submodels) {
                 await connection.query<mysql.ResultSetHeader>('DELETE FROM elements WHERE uuid = ?;', [uuid]);

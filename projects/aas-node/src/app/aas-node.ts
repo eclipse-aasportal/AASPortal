@@ -57,6 +57,26 @@ function getSqliteDatabaseFiles(variable: Variable): string[] {
     ];
 }
 
+process.on('SIGTERM', () => {
+    Promise.resolve(container.dispose())
+        .then(() => {
+            console.log('Container disposed.');
+        })
+        .catch(error => {
+            console.error(`Failed to dispose container: ${error?.message}`);
+        });
+});
+
+process.on('SIGINT', () => {
+    Promise.resolve(container.dispose())
+        .then(() => {
+            console.log('Container disposed.');
+        })
+        .catch(error => {
+            console.error(`Failed to dispose container: ${error?.message}`);
+        });
+});
+
 if (cluster.isPrimary) {
     container.register(LOGGER, { useValue: new LogClient('aas-node-log', true) });
     container.registerSingleton(SqliteHostProvider);

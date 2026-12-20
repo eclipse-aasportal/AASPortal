@@ -332,6 +332,7 @@ export class DashboardService {
             nodes = [];
             page.requests.push({
                 endpoint: document.endpoint,
+                address: document.address,
                 id: document.id,
                 nodes: nodes,
             });

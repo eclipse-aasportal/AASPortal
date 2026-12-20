@@ -27,7 +27,6 @@ if (!endpoint) {
 }
 
 container.register(LOGGER, { useFactory: instanceCachingFactory(() => new LogClient('aas-node-log')) });
-
 container.register(AAS_INDEX, {
     useFactory: instanceCachingFactory(c => {
         const url = c.resolve(Variable).AAS_INDEX.toLocaleLowerCase();

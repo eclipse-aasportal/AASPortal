@@ -6,7 +6,7 @@
  *
  *****************************************************************************/
 
-import { inject, singleton } from 'tsyringe';
+import { container, inject, singleton } from 'tsyringe';
 import { aas, ApplicationError, PagedResult, types } from 'aas-core';
 
 import { Database } from './db/database.js';
@@ -17,10 +17,8 @@ import { ERROR } from './error.js';
 
 @singleton()
 export class ConceptDescriptionRepository {
-    public constructor(
-        @inject(Variable) private readonly variable: Variable,
-        @inject(Database) private readonly db: Database,
-    ) {}
+    private readonly variable = container.resolve(Variable);
+    private readonly db = container.resolve(Database);
 
     public async getConceptDescriptions(limit?: number, cursor?: string): Promise<PagedResult<aas.ConceptDescription>> {
         return await this.db.conceptDescriptions.getPage(limit ?? this.variable.LIMIT, cursor);

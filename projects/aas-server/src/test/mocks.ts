@@ -55,16 +55,14 @@ export function createSpyObj<T extends object>(
     return obj as Mocked<T>;
 }
 
-export async function createDatabase(): Promise<Database> {
+export async function createDatabase(): Promise<string> {
     const tmpDir = fileURLToPath(new URL(`./assets/tmp/${nanoid()}`, import.meta.url));
     if (fs.existsSync(tmpDir)) {
         await fs.promises.rm(tmpDir, { recursive: true });
     }
 
     await fs.promises.cp(fileURLToPath(new URL(`./assets/data`, import.meta.url)), tmpDir, { recursive: true });
-    const db = new Database(createSpyObj<Variable>({}, { DATA: tmpDir, PAGE_SIZE: 100 }));
-    await db.ready();
-    return db;
+    return tmpDir;
 }
 
 export const mockProperty = (value: any, valueType: aas.DataTypeDefXsd): aas.Property => ({

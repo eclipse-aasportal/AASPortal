@@ -6,66 +6,80 @@
  *
  *****************************************************************************/
 
-import { aas, changeType, LiveNode, LiveRequest } from 'aas-core';
+import { changeType, LiveData } from 'aas-core';
+import { WebSocket } from 'ws';
 import { HttpSocketItem } from './http-socket-item.js';
-import { SocketClient } from '../socket-client.js';
 import { ApiClient } from '../../client/api/api-client.js';
 import { SocketSubscription } from '../socket-subscription.js';
 
+const delay = 300;
+
 export class HttpSubscription extends SocketSubscription {
-    private readonly items: HttpSocketItem[];
-    private readonly timeout = 300;
-    private timeoutId?: NodeJS.Timeout;
+    private readonly items: HttpSocketItem[] = [];
+    private active = false;
+    private timeout?: NodeJS.Timeout;
 
     public constructor(
         private readonly client: ApiClient,
-        private readonly socket: SocketClient,
-        message: LiveRequest,
-        env: aas.Environment,
+        private readonly socket: WebSocket,
+        private readonly data: LiveData,
     ) {
         super();
-        const aas = env.assetAdministrationShells?.at(0);
-        this.items = aas
-            ? message.nodes.map(node => new HttpSocketItem(node, client.resolveNodeId(aas, node.nodeId)))
-            : [];
     }
 
-    public open(): void {
-        if (this.timeoutId) {
+    public async open(): Promise<void> {
+        if (this.timeout) {
             return;
         }
 
-        this.timeoutId = setTimeout(this.readValues, 10);
+        await this.client.open();
+        const env = await this.client.getEnvironment(this.data.address);
+        const aas = env.assetAdministrationShells?.at(0);
+        if (aas) {
+            for (const node of this.data.nodes) {
+                this.items.push(new HttpSocketItem(node, this.client.resolveNodeId(aas, node.nodeId)));
+            }
+        }
+
+        this.timeout = setInterval(this.readValues, delay);
     }
 
     public close(): void {
         this.client.close();
-        if (this.timeoutId) {
-            clearTimeout(this.timeoutId);
-            this.timeoutId = undefined;
+        if (this.timeout) {
+            clearInterval(this.timeout);
+            this.timeout = undefined;
         }
     }
 
     private readonly readValues = async (): Promise<void> => {
-        const nodes: Array<LiveNode> = [];
-        for (const item of this.items) {
-            try {
-                const value = await this.client.readValue(item.url, item.node.valueType);
-                item.node.value = changeType(value, item.node.valueType);
-                item.node.timeStamp = Date.now();
-                nodes.push(item.node);
-            } catch (error) {
-                console.error(`readValue failed for ${item.url}:`, error);
-            }
+        if (this.active) {
+            return;
         }
+
+        this.active = true;
+        const results = await Promise.allSettled(
+            this.items.map(item => this.client.readValue(item.url, item.node.valueType)),
+        );
+
+        const nodes = results
+            .filter(result => result.status === 'fulfilled')
+            .map((result, index) => {
+                const node = this.items[index].node;
+                node.value = changeType(result.value, node.valueType);
+                node.timeStamp = Date.now();
+                return node;
+            });
 
         if (nodes.length > 0) {
-            this.socket.send({
-                type: 'LiveNode[]',
-                data: nodes,
-            });
+            this.socket.send(
+                JSON.stringify({
+                    type: 'LiveNode[]',
+                    data: nodes,
+                }),
+            );
         }
 
-        this.timeoutId = setTimeout(this.readValues, this.timeout);
+        this.active = false;
     };
 }

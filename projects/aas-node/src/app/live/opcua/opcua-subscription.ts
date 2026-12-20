@@ -6,6 +6,7 @@
  *
  *****************************************************************************/
 
+import { WebSocket } from 'ws';
 import { LiveNode, noop } from 'aas-core';
 import { Logger } from 'aas-package';
 import {
@@ -20,7 +21,6 @@ import {
 
 import { OpcuaSocketItem } from './opcua-socket-item.js';
 import { OpcuaClient } from '../../client/opcua/opcua-client.js';
-import { SocketClient } from '../socket-client.js';
 import { SocketSubscription } from '../socket-subscription.js';
 
 export class OpcuaSubscription extends SocketSubscription {
@@ -29,7 +29,7 @@ export class OpcuaSubscription extends SocketSubscription {
 
     public constructor(
         private readonly logger: Logger,
-        private readonly socket: SocketClient,
+        private readonly socket: WebSocket,
         private readonly client: OpcuaClient,
         nodes: LiveNode[],
     ) {
@@ -38,7 +38,7 @@ export class OpcuaSubscription extends SocketSubscription {
         this.items = nodes.map(node => new OpcuaSocketItem(logger, this.socket, node));
     }
 
-    public open(): void {
+    public async open(): Promise<void> {
         this.subscription = ClientSubscription.create(this.client.getSession(), {
             requestedPublishingInterval: 1000,
             requestedLifetimeCount: 100,

@@ -7,17 +7,17 @@
  *****************************************************************************/
 
 import { ClientMonitoredItem, DataValue } from 'node-opcua';
+import { WebSocket } from 'ws';
 import { Logger } from 'aas-package';
 import { LiveNode } from 'aas-core';
 import { SocketItem } from '../socket-item.js';
-import { SocketClient } from '../socket-client.js';
 
 export class OpcuaSocketItem implements SocketItem {
     private item?: ClientMonitoredItem;
 
     public constructor(
         private readonly logger: Logger,
-        private readonly client: SocketClient,
+        private readonly socket: WebSocket,
         public readonly node: LiveNode,
     ) {}
 
@@ -38,10 +38,12 @@ export class OpcuaSocketItem implements SocketItem {
     private valueChanged = (dataValue: DataValue): void => {
         this.node.value = dataValue.value.value;
         this.node.timeStamp = dataValue.serverTimestamp?.valueOf();
-        this.client.send({
-            type: 'LiveNode[]',
-            data: [this.node],
-        });
+        this.socket.send(
+            JSON.stringify({
+                type: 'LiveNode[]',
+                data: [this.node],
+            }),
+        );
     };
 
     private onError = (message: string): void => {

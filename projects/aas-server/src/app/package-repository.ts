@@ -8,7 +8,7 @@
 
 import path from 'path';
 import fs from 'fs';
-import { inject, singleton } from 'tsyringe';
+import { container, singleton } from 'tsyringe';
 import {
     noop,
     PackageDescription,
@@ -20,7 +20,7 @@ import {
     fromConceptDescription,
 } from 'aas-core';
 
-import { FileResult, type Logger, LOGGER } from 'aas-package';
+import { FileResult, LOGGER } from 'aas-package';
 
 import { Database } from './db/database.js';
 import { Variable } from './variable.js';
@@ -34,12 +34,10 @@ import { getFiles } from './utilities.js';
 
 @singleton()
 export class PackageRepository {
-    public constructor(
-        @inject(LOGGER) private readonly logger: Logger,
-        @inject(Variable) private readonly variable: Variable,
-        @inject(Database) private readonly db: Database,
-        @inject(AasxPackageBuilder) private readonly aasxBuilder: AasxPackageBuilder,
-    ) {}
+    private readonly variable = container.resolve(Variable);
+    private readonly logger = container.resolve(LOGGER);
+    private readonly db = container.resolve(Database);
+    private readonly aasxBuilder = container.resolve(AasxPackageBuilder);
 
     public async start(): Promise<void> {
         if ((await this.db.hasDatabase()) === false) {
@@ -141,9 +139,9 @@ export class PackageRepository {
         });
     }
 
-    public async update(packageId: string, path: string, filename: string): Promise<void> {
+    public async update(packageId: string, path: string): Promise<void> {
         return new Promise<void>((resolve, reject) => {
-            const command = new UpdatePackageCommand(this.db, resolve, reject, packageId, path, filename);
+            const command = new UpdatePackageCommand(this.db, resolve, reject, packageId, path);
             this.db.execute(command);
         });
     }

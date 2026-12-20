@@ -7,21 +7,20 @@
  *****************************************************************************/
 
 import { describe, beforeEach, it, expect, Mocked, vi } from 'vitest';
-import { aas, LiveRequest } from 'aas-core';
+import { WebSocket } from 'ws';
+import { aas, LiveData } from 'aas-core';
 import { HttpSubscription } from './http-subscription.js';
-import { SocketClient } from '../socket-client.js';
 import { ApiClient } from '../../client/api/api-client.js';
-import { aasEnvironment } from '../../../test/assets/aas-environment.js';
 import { createSpyObj } from '../../../test/mocks.js';
 
 describe('HttpSubscription', function () {
-    let aasxServer: Mocked<ApiClient>;
-    let client: Mocked<SocketClient>;
+    let client: Mocked<ApiClient>;
+    let socket: Mocked<WebSocket>;
     let subscription: HttpSubscription;
 
     beforeEach(() => {
-        client = createSpyObj<SocketClient>(['has', 'subscribe', 'notify']);
-        aasxServer = createSpyObj<ApiClient>(['readValue', 'resolveNodeId']);
+        socket = createSpyObj<WebSocket>(['send']);
+        client = createSpyObj<ApiClient>(['close', 'readValue', 'resolveNodeId']);
 
         const reference: aas.Reference = {
             type: 'ModelReference',
@@ -37,8 +36,9 @@ describe('HttpSubscription', function () {
             ],
         };
 
-        const request: LiveRequest = {
+        const data: LiveData = {
             endpoint: 'FileSystem',
+            address: 'address',
             id: 'http://customer.com/aas/9175_7013_7091_9168',
             nodes: [
                 {
@@ -48,7 +48,7 @@ describe('HttpSubscription', function () {
             ],
         };
 
-        subscription = new HttpSubscription(aasxServer, client, request, aasEnvironment);
+        subscription = new HttpSubscription(client, socket, data);
     });
 
     it('should be created', () => {
@@ -57,11 +57,11 @@ describe('HttpSubscription', function () {
 
     it('open/close subscription', async () => {
         vi.useFakeTimers();
-        aasxServer.readValue.mockResolvedValue('42');
+        client.readValue.mockResolvedValue('42');
         subscription.open();
         subscription.close();
         vi.advanceTimersByTime(500);
-        expect(aasxServer.readValue).toHaveBeenCalledTimes(0);
+        expect(client.readValue).toHaveBeenCalledTimes(0);
         vi.useRealTimers();
     });
 });

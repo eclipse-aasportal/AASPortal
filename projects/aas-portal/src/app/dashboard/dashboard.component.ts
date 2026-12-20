@@ -26,7 +26,7 @@ import {
     inject,
 } from '@angular/core';
 
-import { LiveNode, LiveRequest, WebSocketData } from 'aas-core';
+import { LiveNode, LiveData, WebSocketData } from 'aas-core';
 import {
     AddNewPageCommand,
     ChartConfigurationTuple,
@@ -284,10 +284,10 @@ export class DashboardComponent extends Dashboard implements OnInit, OnDestroy {
         return this.start.save();
     }
 
-    private getRequests(sources: DashboardSource[]): LiveRequest[] {
-        const results: LiveRequest[] = [];
+    private getRequests(sources: DashboardSource[]): LiveData[] {
+        const results: LiveData[] = [];
         for (const request of this.activePage().requests) {
-            let result: LiveRequest | undefined;
+            let result: LiveData | undefined;
             for (const node of request.nodes) {
                 for (const source of sources) {
                     if (source.node?.nodeId === node.nodeId) {

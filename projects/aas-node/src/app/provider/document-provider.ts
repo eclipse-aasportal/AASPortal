@@ -77,9 +77,10 @@ export class DocumentProvider {
                 document.content = await client.getEnvironment(document.address);
                 if (document.thumbnail === null) {
                     try {
-                        document.thumbnail = await thumbnailToObjectUrl(await client.getThumbnail(document.address));
-                        if (document.thumbnail) {
-                            await this.index.update(document);
+                        const thumbnail = await thumbnailToObjectUrl(await client.getThumbnail(document.address));
+                        if (thumbnail) {
+                            document.thumbnail = thumbnail;
+                            await this.index.update(document.endpoint, document.id, { thumbnail });
                         }
                     } catch {
                         document.thumbnail = undefined;

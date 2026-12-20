@@ -33,7 +33,7 @@ import {
     FilterExpressionParser,
 } from 'aas-core';
 
-import { AASIndex, toAbbreviation, toDocumentId } from './aas-index.js';
+import { AASDocumentUpdate, AASIndex, toAbbreviation, toDocumentId } from './aas-index.js';
 import { ERRORS } from '../errors.js';
 import { Variable } from '../variable.js';
 import { getWhereClause } from './get-where-clause.js';
@@ -53,12 +53,10 @@ const getDocumentAASSql = 'SELECT * FROM documents WHERE id = ?';
 const getDocumentAssetSql = 'SELECT * FROM documents WHERE assetId = ?';
 const getEndpointDocumentAASSql = 'SELECT * FROM documents WHERE endpoint = ? AND id = ?';
 const getEndpointDocumentAssetSql = 'SELECT * FROM documents WHERE endpoint = ? AND assetId = ?';
-const selectDocumentSql = 'SELECT uuid FROM documents WHERE endpoint = ? AND id = ?';
+const selectDocumentUuidSql = 'SELECT uuid FROM documents WHERE endpoint = ? AND id = ?';
 const insertDocumentSql =
     'INSERT INTO documents (uuid, address, endpoint, id, idShort, assetId, thumbnail, timestamp) VALUES (?, ?, ?, ?, ?, ?, ?, ?)';
 const deleteDocumentSql = 'DELETE FROM documents WHERE uuid = ?';
-const updateDocumentSql =
-    'UPDATE documents SET address = ?, idShort = ?, assetId = ?, timestamp = ?, thumbnail = ? WHERE uuid = ?';
 const deleteElementsSql = 'DELETE FROM elements WHERE uuid = ?';
 const insertElementSql =
     'INSERT INTO elements (uuid, modelType, id, idShort, stringValue, numberValue, dateValue, booleanValue, bigintValue) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)';
@@ -287,23 +285,37 @@ export class SqliteIndex implements AASIndex {
         };
     }
 
-    public async update(document: AASDocument): Promise<void> {
+    public async update(endpoint: string, id: string, document: AASDocumentUpdate): Promise<void> {
         const db = await this.db;
         await db.transaction(async client => {
-            const value = await client.get(selectDocumentSql, [document.endpoint, document.id]);
+            const value = await client.get(selectDocumentUuidSql, [endpoint, id]);
             if (!value) {
                 return;
             }
 
             const uuid = String(value.uuid);
-            await client.run(updateDocumentSql, [
-                document.address,
-                document.idShort,
-                document.assetId ?? null,
-                document.timestamp,
-                document.thumbnail ?? null,
-                uuid,
-            ]);
+            const params: SqlParam[] = [];
+            const items: string[] = [];
+            if (document.address) {
+                items.push('address = ?');
+                params.push(document.address);
+            } else if (document.assetId) {
+                items.push('assetId = ?');
+                params.push(document.assetId);
+            } else if (document.idShort) {
+                items.push('idShort = ?');
+                params.push(document.idShort);
+            } else if (document.timestamp) {
+                items.push('timestamp = ?');
+                params.push(document.timestamp);
+            } else if (document.thumbnail) {
+                items.push('thumbnail = ?');
+                params.push(document.thumbnail);
+            }
+
+            const sql = 'UPDATE documents SET ' + items.join(', ') + ' WHERE uuid = ?';
+            params.push(uuid);
+            await client.run(sql, params);
 
             if (document.content?.submodels) {
                 await client.run(deleteElementsSql, [uuid]);

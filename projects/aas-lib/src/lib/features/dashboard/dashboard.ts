@@ -9,7 +9,7 @@
 import 'chart.js/auto';
 
 import { Chart, ChartConfiguration, ChartDataset, ChartType } from 'chart.js';
-import { aas, LiveNode, LiveRequest, parseNumber, WebSocketData } from 'aas-core';
+import { aas, LiveNode, LiveData, parseNumber, WebSocketData } from 'aas-core';
 import { DashboardApiService } from './dashboard-api.service';
 
 import {
@@ -52,9 +52,9 @@ export abstract class Dashboard {
         }
     }
 
-    protected createMessage(request: LiveRequest): WebSocketData {
+    protected createMessage(request: LiveData): WebSocketData {
         return {
-            type: 'LiveRequest',
+            type: 'LiveData',
             data: request,
         };
     }

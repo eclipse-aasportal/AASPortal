@@ -167,7 +167,7 @@ describe('SqliteIndex', () => {
         await insertEndpoints('Endpoint 1');
         const document = createDocument();
 
-        await index.update(document);
+        await index.update(document.endpoint, document.id, document);
 
         await expect(index.insert(document)).resolves.toBeUndefined();
     });
@@ -176,7 +176,7 @@ describe('SqliteIndex', () => {
         await insertEndpoints('Endpoint 1');
         const doc = createDocument(1);
         await index.insert(doc);
-        await index.update({ ...doc, assetId: 'asset-2' });
+        await index.update(doc.endpoint, doc.id, { assetId: 'asset-2' });
 
         await expect(index.find('Endpoint 1', 'Asset', 'asset-1')).resolves.toBeUndefined();
         await expect(index.find('Endpoint 1', 'Asset', 'asset-2')).resolves.toMatchObject({ id: 'aas-1' });

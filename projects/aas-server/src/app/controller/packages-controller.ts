@@ -113,7 +113,7 @@ export class PackagesController extends Controller {
         @Query() aasIds?: string[],
     ): Promise<void> {
         noop(aasIds);
-        return this.repository.update(decodeBase64Url(packageId), file.path, filename ?? file.originalname);
+        return this.repository.update(decodeBase64Url(packageId), file.path);
     }
 
     /**

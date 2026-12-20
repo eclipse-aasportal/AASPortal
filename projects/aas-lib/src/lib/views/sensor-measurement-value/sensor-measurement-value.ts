@@ -9,7 +9,7 @@
 import { Component, computed, effect, inject, input, OnDestroy, signal } from '@angular/core';
 import { TranslateDirective, TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Subscription } from 'rxjs';
-import { aas, AASDocument, convertToString, LiveNode, LiveRequest, WebSocketData } from 'aas-core';
+import { aas, AASDocument, convertToString, LiveNode, LiveData, WebSocketData } from 'aas-core';
 
 import { MeasurementValueData, validateSensorMeasurementValue } from './sensor-measurement-value-validator';
 import { WebSocketService } from '../../shared/services/web-socket.service';
@@ -64,12 +64,13 @@ export class SensorMeasurementValue implements OnDestroy {
 
                 this.webSocketSubscription = this.webSocket.getMessages().subscribe({ next: this.onMessage });
                 this.webSocket.sendMessage({
-                    type: 'LiveRequest',
+                    type: 'LiveData',
                     data: {
                         endpoint: document.endpoint,
+                        address: document.address,
                         id: document.id,
                         nodes: [{ nodeId, valueType: value.valueType ?? 'undefined' }],
-                    } satisfies LiveRequest,
+                    } satisfies LiveData,
                 });
             }
         });

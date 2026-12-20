@@ -1,5 +1,5 @@
 {
-    "entryFile": "src/app/app.ts",
+    "entryFile": "src/app/server.ts",
     "noImplicitAdditionalProperties": "ignore",
     "controllerPathGlobs": [
         "src/app/controller/*controller.ts"

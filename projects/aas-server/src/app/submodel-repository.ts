@@ -6,7 +6,7 @@
  *
  *****************************************************************************/
 
-import { inject, singleton } from 'tsyringe';
+import { container, singleton } from 'tsyringe';
 import path from 'path';
 import { aas, ApplicationError, isFile, jsonization, PagedResult, types } from 'aas-core';
 import { FileResult } from 'aas-package';
@@ -23,10 +23,8 @@ import { Variable } from './variable.js';
 
 @singleton()
 export class SubmodelRepository {
-    public constructor(
-        @inject(Variable) private readonly variable: Variable,
-        @inject(Database) private readonly db: Database,
-    ) {}
+    private readonly variable = container.resolve(Variable);
+    private readonly db = container.resolve(Database);
 
     public async getSubmodels(
         limit: number | undefined,

@@ -7,14 +7,14 @@
  *****************************************************************************/
 
 import { AasxFileBuilder } from 'aas-package';
-import { inject, singleton } from 'tsyringe';
+import { container, singleton } from 'tsyringe';
 import { Variable } from './variable.js';
 import { AasxPackage } from './aasx-package.js';
 
 @singleton()
 export class AasxPackageBuilder extends AasxFileBuilder<AasxPackage> {
-    public constructor(@inject(Variable) variable: Variable) {
-        super(variable.ASSETS);
+    public constructor() {
+        super(container.resolve(Variable).ASSETS);
     }
 
     protected override async create(file: string): Promise<AasxPackage> {

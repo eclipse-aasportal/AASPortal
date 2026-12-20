@@ -33,7 +33,7 @@ describe('SensorMeasurementValue', () => {
         environment = measurementValue as aas.Environment;
         submodel = environment.submodels![0];
         document = {
-            address: '',
+            address: 'address1',
             endpoint: 'Test',
             id: 'https://example.com/aas/sensor',
             idShort: 'SensorAAS',
@@ -120,9 +120,10 @@ describe('SensorMeasurementValue', () => {
 
     it('requests and applies live updates for MeasuredValue.Value', () => {
         expect(webSocket.sendMessage).toHaveBeenCalledWith({
-            type: 'LiveRequest',
+            type: 'LiveData',
             data: {
                 endpoint: document.endpoint,
+                address: 'address1',
                 id: document.id,
                 nodes: [{ nodeId: 'ns=2;s=Temperature', valueType: 'xs:float' }],
             },

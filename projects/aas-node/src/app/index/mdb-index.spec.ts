@@ -883,13 +883,11 @@ describe('MdbIndex', () => {
             );
 
             await expect(
-                index.update({
-                    endpoint: 'Endpoint 1',
-                    id: 'http://document/aas',
+                index.update('Endpoint 1', 'http://document/aas', {
                     address: 'address',
                     idShort: 'idShort',
                     timestamp: 123,
-                } satisfies AASDocument),
+                }),
             ).resolves.toEqual(void 0);
 
             expect(connection.beginTransaction).toHaveBeenCalled();
@@ -901,13 +899,11 @@ describe('MdbIndex', () => {
             connection.query.mockResolvedValue([[], []]);
 
             await expect(
-                index.update({
-                    endpoint: 'Endpoint 1',
-                    id: 'http://document/aas',
+                index.update('Endpoint 1', 'http://document/aas', {
                     address: 'address',
                     idShort: 'idShort',
                     timestamp: 123,
-                } satisfies AASDocument),
+                }),
             ).resolves.toEqual(void 0);
 
             expect(connection.commit).toHaveBeenCalledTimes(1);

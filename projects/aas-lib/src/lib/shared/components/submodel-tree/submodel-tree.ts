@@ -42,7 +42,7 @@ import {
     isSubmodelElementCollection,
     isSubmodelElementList,
     LiveNode,
-    LiveRequest,
+    LiveData,
     WebSocketData,
 } from 'aas-core';
 
@@ -418,8 +418,13 @@ export class SubmodelTree implements OnDestroy {
 
     private createMessage(document: AASDocument): WebSocketData {
         return {
-            type: 'LiveRequest',
-            data: { endpoint: document.endpoint, id: document.id, nodes: this.liveNodes } satisfies LiveRequest,
+            type: 'LiveData',
+            data: {
+                endpoint: document.endpoint,
+                address: document.address,
+                id: document.id,
+                nodes: this.liveNodes,
+            } satisfies LiveData,
         };
     }
 

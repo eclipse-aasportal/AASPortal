@@ -33,6 +33,7 @@ describe('IndexChange', () => {
 
         TestBed.configureTestingModule({
             providers: [
+                IndexChange,
                 {
                     provide: WebSocketService,
                     useValue: webSocket,
@@ -101,7 +102,7 @@ describe('IndexChange', () => {
                 type: 'IndexChangeMessage[]',
                 data: [
                     {
-                        type: 'Removed',
+                        type: 'Deleted',
                     },
                 ],
             } satisfies WebSocketData;

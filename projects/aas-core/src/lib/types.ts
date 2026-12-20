@@ -154,9 +154,10 @@ export interface LiveNode {
     timeStamp?: number;
 }
 
-export interface LiveRequest {
+export interface LiveData {
     endpoint: string;
     id: string;
+    address: string;
     nodes: LiveNode[];
 }
 

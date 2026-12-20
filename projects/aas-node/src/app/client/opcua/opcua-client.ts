@@ -9,7 +9,8 @@
 import fs from 'fs';
 import { Readable } from 'stream';
 import { OpaqueStructure } from 'node-opcua-extension-object';
-import { AASDocument, AASEndpoint, LiveRequest, PagedResult, aas, noop } from 'aas-core';
+import { WebSocket } from 'ws';
+import { AASDocument, AASEndpoint, LiveData, PagedResult, aas, noop } from 'aas-core';
 import {
     AttributeIds,
     BrowseDescriptionLike,
@@ -32,7 +33,6 @@ import {
 
 import { Logger } from 'aas-package';
 import { OpcuaSubscription } from '../../live/opcua/opcua-subscription.js';
-import { SocketClient } from '../../live/socket-client.js';
 import { SocketSubscription } from '../../live/socket-subscription.js';
 import { EndpointClient } from '../endpoint-client.js';
 import { OPCUAComponent, OPCUAProperty, readDataTypeAsync } from './opcua.js';
@@ -174,8 +174,8 @@ export class OpcuaClient extends EndpointClient {
         throw new Error('Method not implemented.');
     }
 
-    public override createSubscription(client: SocketClient, message: LiveRequest): SocketSubscription {
-        return new OpcuaSubscription(this.logger, client, this, message.nodes);
+    public override createSubscription(socket: WebSocket, data: LiveData): SocketSubscription {
+        return new OpcuaSubscription(this.logger, socket, this, data.nodes);
     }
 
     public override getThumbnail(nodeId: string): Promise<NodeJS.ReadableStream | undefined> {

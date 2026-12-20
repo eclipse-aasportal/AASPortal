@@ -7,18 +7,40 @@
  *****************************************************************************/
 
 import 'reflect-metadata';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, Mocked } from 'vitest';
 
-import { createDatabase } from '../test/mocks.js';
+import { createDatabase, createSpyObj } from '../test/mocks.js';
 import { Discovery } from './discovery.js';
+import { Variable } from './variable.js';
+import { container } from 'tsyringe';
+import { Database } from './db/database.js';
 
 describe('Discovery', () => {
-    beforeEach(() => {});
+    let variable: Mocked<Variable>;
+    let database: Database;
+    let discovery: Discovery;
+
+    beforeEach(async () => {
+        const tmpDir = await createDatabase();
+        variable = createSpyObj<Variable>(
+            {},
+            {
+                DATA: tmpDir,
+                PAGE_SIZE: 100,
+                CACHE_SIZE: 100,
+            },
+        );
+
+        container.clearInstances();
+        container.register(Variable, { useValue: variable });
+        container.registerSingleton(Database);
+        database = container.resolve(Database);
+        await database.ready();
+        discovery = new Discovery(database);
+    });
 
     describe('getAASIdsByAssetLink', () => {
         it('gets all linked AAS IDs', async () => {
-            const db = await createDatabase();
-            const discovery = new Discovery(db);
             const result = await discovery.getAASIdsByAssetLink(
                 ['http://customer.com/assets/KHBVZJSQKIY'],
                 100,

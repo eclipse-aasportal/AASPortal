@@ -26,7 +26,7 @@ import {
     isReferenceElement,
     isSubmodel,
     LiveNode,
-    LiveRequest,
+    LiveData,
     noop,
     normalize,
     toDisplayValue,
@@ -554,8 +554,13 @@ export class AASTreeComponent extends TreeComponent<aas.Referable, AASNodeOption
 
     private createMessage(document: AASDocument): WebSocketData {
         return {
-            type: 'LiveRequest',
-            data: { endpoint: document.endpoint, id: document.id, nodes: this.liveNodes } as LiveRequest,
+            type: 'LiveData',
+            data: {
+                endpoint: document.endpoint,
+                address: document.address,
+                id: document.id,
+                nodes: this.liveNodes,
+            } satisfies LiveData,
         };
     }
 

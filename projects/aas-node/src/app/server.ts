@@ -12,29 +12,58 @@ import http from 'http';
 import https from 'https';
 import fs from 'fs';
 import path from 'path';
+import os from 'os';
 import { fileURLToPath } from 'url';
-import { IndexChangeMessage } from 'aas-core';
-import { LOGGER } from 'aas-package';
+import express, { Request, Response, json, text, urlencoded } from 'express';
+import cors from 'cors';
+import swaggerUi from 'swagger-ui-express';
+import compression from 'compression';
+import multer from 'multer';
+import cookieParser from 'cookie-parser';
+import session from 'express-session';
 
-import { App } from './app.js';
+import { LOGGER, requestLogger } from 'aas-package';
+
 import { Variable } from './variable.js';
-import { SocketClient } from './live/socket-client.js';
+import { WsService } from './ws-service.js';
+import { IDENTITY_PROVIDER } from './auth/identity-provider-client.js';
+import { SESSION_STORE } from './session/session-store.js';
+import { checkIsDefined } from './utilities.js';
+import { RegisterRoutes } from './routes/routes.js';
+import { errorHandler } from './error-handler.js';
 
-const DELAY_MS = 1000;
+const SHUTDOWN_TIMEOUT_MS = 10_000;
+const WS_GRACE_MS = 5_000;
 
 @singleton()
 export class Server implements Disposable {
-    private readonly app = container.resolve(App);
     private readonly variable = container.resolve(Variable);
     private readonly logger = container.resolve(LOGGER);
+    private readonly wsService = container.resolve(WsService);
+    private readonly identityProvider = container.resolve(IDENTITY_PROVIDER);
+    private readonly sessionStore = container.resolve(SESSION_STORE);
+    private readonly app = express();
     private readonly wss: WebSocketServer;
-    private readonly clients: Set<SocketClient> = new Set<SocketClient>();
     private readonly server: http.Server | https.Server;
-    private messages: IndexChangeMessage[] = [];
-    private handle?: NodeJS.Timeout;
-    private closePromise?: Promise<void>;
+    private swaggerHtml?: string;
+    private shuttingDown = false;
+
+    private readonly sessionParser = session({
+        saveUninitialized: false,
+        secret: checkIsDefined(this.variable.SESSION_SECRET, 'SESSION_SECRET'),
+        resave: false,
+        store: this.sessionStore,
+        cookie: {
+            secure: 'auto',
+            httpOnly: true,
+            sameSite: 'lax',
+            maxAge: this.variable.SESSION_TTL * 1000,
+        },
+    });
 
     public constructor() {
+        this.setup();
+
         if (this.variable.HTTPS_KEY_FILE && this.variable.HTTPS_CERT_FILE) {
             this.server = https.createServer({
                 key: fs.readFileSync(this.variable.HTTPS_KEY_FILE),
@@ -49,24 +78,18 @@ export class Server implements Disposable {
             this.server = http.createServer();
         }
 
-        this.wss = new WebSocketServer({ server: this.server });
-        this.server.on('request', this.app.app);
-
+        this.wss = new WebSocketServer({ clientTracking: false, noServer: true });
         this.wss.on('connection', this.onConnection);
         this.wss.on('close', this.onClose);
         this.wss.on('error', this.onError);
 
-        process.on('SIGTERM', () => {
-            this.logger.info('Shutting down AASNode');
-            void this.close()
-                .then(() => {
-                    this.logger.info('HTTP server closed.');
-                    process.exit(0);
-                })
-                .catch(error => {
-                    this.logger.error(`Failed to shut down AASNode: ${error?.message}`);
-                    process.exit(1);
+        this.server.on('request', this.app);
+        this.server.on('upgrade', (request, socket, head) => {
+            this.sessionParser(request as express.Request, {} as express.Response, () => {
+                this.wss.handleUpgrade(request, socket, head, ws => {
+                    this.wss.emit('connection', ws, request);
                 });
+            });
         });
 
         this.server.listen(this.variable.AAS_NODE_PORT, () => {
@@ -85,76 +108,18 @@ export class Server implements Disposable {
                     this.logger.info(`AASNode v${version} listening on ${this.variable.AAS_NODE_PORT}`);
                 });
         });
-
-        this.handle = setInterval(() => {
-            if (this.messages.length === 0) {
-                return;
-            }
-
-            const messagesToSend = this.messages;
-            this.messages = [];
-
-            this.clients.forEach(client =>
-                client.send({
-                    type: 'IndexChangeMessage[]',
-                    data: messagesToSend,
-                }),
-            );
-        }, DELAY_MS);
     }
 
-    public broadcast(message: IndexChangeMessage): void {
-        this.messages.push(message);
+    public dispose(): Promise<void> {
+        return this.shutdown();
     }
 
-    public close(): Promise<void> {
-        if (this.closePromise) {
-            return this.closePromise;
-        }
-
-        this.dispose();
-        this.clients.forEach(client => client.close());
-
-        const webSocketServerClosed = new Promise<void>((resolve, reject) => {
-            this.wss.close(error => {
-                if (error) {
-                    reject(error);
-                } else {
-                    resolve();
-                }
-            });
-        });
-
-        const httpServerClosed = new Promise<void>((resolve, reject) => {
-            this.server.close(error => {
-                if (error) {
-                    reject(error);
-                } else {
-                    resolve();
-                }
-            });
-        });
-
-        this.closePromise = Promise.all([webSocketServerClosed, httpServerClosed]).then(() => undefined);
-        return this.closePromise;
-    }
-
-    public dispose(): void {
-        if (this.handle) {
-            clearInterval(this.handle);
-            this.handle = undefined;
-        }
-    }
-
-    private onConnection = (ws: WebSocket): void => {
-        const client = new SocketClient(ws);
-        client.on('close', this.onClientClose);
-        client.on('error', this.onClientError);
-        this.clients.add(client);
+    private onConnection = (ws: WebSocket, req: express.Request): void => {
+        const endpoints = req.session.endpoints ?? [];
+        this.wsService.registerClient(ws, endpoints);
     };
 
     private onClose = (): void => {
-        this.wss.clients.forEach(ws => ws.close());
         this.wss.off('connection', this.onConnection);
         this.wss.off('close', this.onClose);
         this.wss.off('error', this.onError);
@@ -164,16 +129,140 @@ export class Server implements Disposable {
         this.logger.error(`WebSocket server error: ${error?.message}`);
     };
 
-    private onClientClose = (client: SocketClient): void => {
-        client.off('close', this.onClientClose);
-        client.off('error', this.onClientError);
-        this.clients.delete(client);
-    };
+    private setup(): void {
+        process.on('SIGTERM', this.shutdown);
+        process.on('SIGINT', this.shutdown);
+        process.on('uncaughtException', (error: Error) => {
+            this.logger.error(`Uncaught exception: ${error?.message} Stack: ${error?.stack}`);
+        });
 
-    private onClientError = (client: SocketClient, error: Error): void => {
-        client.off('close', this.onClientClose);
-        client.off('error', this.onClientError);
-        this.clients.delete(client);
-        this.logger.error(`WebSocket client error: ${error?.message}`);
+        process.on('unhandledRejection', (reason, promise) => {
+            this.logger.error(`Unhandled Rejection at: ${promise}, reason: ${reason}`);
+        });
+
+        this.app.set('trust proxy', true);
+        this.app.use(
+            cors({
+                origin: this.variable.CORS_ORIGIN,
+                allowedHeaders: ['Origin', 'Content-Type'],
+                credentials: true,
+                maxAge: 86400,
+            }),
+        );
+
+        this.app.use(cookieParser());
+        this.app.use(this.sessionParser);
+        this.app.use(this.identityProvider.middleware());
+        this.app.use(compression());
+        this.app.use(json());
+        this.app.use(text());
+        this.app.use(urlencoded({ extended: true }));
+        this.app.use(requestLogger(this.logger));
+        this.app.use(
+            ['/api/swagger', '/api/docs'],
+            swaggerUi.serve,
+            async (_req: express.Request, res: express.Response) => {
+                res.send(await this.getSwaggerHtml());
+            },
+        );
+
+        this.app.get('/auth/me', async (req, res) => {
+            await this.identityProvider.me(req, res);
+        });
+
+        this.app.get('/auth/login', async (req, res) => {
+            await this.identityProvider.login(req, res);
+        });
+
+        this.app.use('/auth/callback', async (req, res) => {
+            await this.identityProvider.callback(req, res);
+        });
+
+        this.app.post('/auth/logout', async (req, res) => {
+            await this.identityProvider.logout(req, res);
+        });
+
+        this.app.post('/auth/accounts', async (req, res) => {
+            await this.identityProvider.createAccount(req, res);
+        });
+
+        this.app.patch('/auth/accounts', async (req, res) => {
+            await this.identityProvider.updateAccount(req, res);
+        });
+
+        this.app.delete('/auth/accounts', async (req, res) => {
+            await this.identityProvider.deleteAccount(req, res);
+        });
+
+        RegisterRoutes(this.app, { multer: multer({ dest: os.tmpdir() }) });
+
+        this.app.use(express.static(this.variable.WEB_ROOT));
+        this.app.use((req: Request, res: Response) => {
+            if (req.method === 'GET' && req.accepts('html')) {
+                const file = path.join(this.variable.WEB_ROOT, 'index.html');
+                if (fs.existsSync(file)) {
+                    return res.sendFile(file);
+                }
+            }
+
+            return res.status(404).send({ name: 'ApplicationError', message: 'Not Found' });
+        });
+
+        this.app.use(errorHandler);
+    }
+
+    private async getSwaggerHtml(): Promise<string> {
+        if (this.swaggerHtml === undefined) {
+            this.swaggerHtml = swaggerUi.generateHTML(
+                JSON.parse((await fs.promises.readFile(path.join(this.variable.ASSETS, 'swagger.json'))).toString()),
+            );
+        }
+
+        return this.swaggerHtml;
+    }
+
+    private readonly shutdown = async (): Promise<void> => {
+        if (this.shuttingDown) {
+            return;
+        }
+
+        this.shuttingDown = true;
+        const forceExit = setTimeout(() => {
+            console.error('[shutdown] timeout – forcing exit');
+            process.exit(1);
+        }, SHUTDOWN_TIMEOUT_MS);
+
+        forceExit.unref();
+        const httpClosed = new Promise<void>((resolve, reject) => {
+            this.server.close(err => (err ? reject(err) : resolve()));
+        });
+
+        this.server.closeIdleConnections?.();
+        this.wss.close();
+        for (const client of this.wss.clients) {
+            if (client.readyState === WebSocket.OPEN) {
+                client.close(1001, 'Server shutting down');
+            }
+        }
+
+        const graceTimer = setTimeout(() => {
+            for (const client of this.wss.clients) {
+                client.terminate();
+            }
+
+            this.server.closeAllConnections?.();
+        }, WS_GRACE_MS);
+
+        graceTimer.unref();
+
+        try {
+            await httpClosed;
+        } catch (err) {
+            console.error('[shutdown] server.close error', err);
+        }
+
+        clearTimeout(graceTimer);
+        clearTimeout(forceExit);
+        process.exit(0);
     };
 }

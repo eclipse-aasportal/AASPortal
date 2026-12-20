@@ -8,30 +8,39 @@
 
 import 'reflect-metadata';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { fileURLToPath } from 'node:url';
 
 import { Variable } from './variable.js';
 import { ConceptDescriptionRepository } from './concept-description-repository.js';
 import { createDatabase, createSpyObj } from '../test/mocks.js';
+import { container } from 'tsyringe';
+import { Database } from './db/database.js';
 
 describe('ConceptDescriptionRepository', () => {
     let variable: Variable;
+    let database: Database;
+    let repository: ConceptDescriptionRepository;
 
-    beforeEach(() => {
+    beforeEach(async () => {
+        const tmpDir = await createDatabase();
         variable = createSpyObj<Variable>(
             {},
             {
-                DATA: fileURLToPath(new URL('../test/assets/tmp/data', import.meta.url)),
+                DATA: tmpDir,
                 PAGE_SIZE: 100,
                 CACHE_SIZE: 100,
             },
         );
+
+        container.register(Variable, { useValue: variable });
+        container.registerSingleton(Database);
+        container.registerSingleton(ConceptDescriptionRepository);
+        database = container.resolve(Database);
+        await database.ready();
+        repository = container.resolve(ConceptDescriptionRepository);
     });
 
     describe('getConceptDescriptions', () => {
         it('gets all concept descriptions', async () => {
-            const db = await createDatabase();
-            const repository = new ConceptDescriptionRepository(variable, db);
             const result = await repository.getConceptDescriptions();
             expect(result.result.length).toBe(19);
         });
@@ -39,8 +48,6 @@ describe('ConceptDescriptionRepository', () => {
 
     describe('getConceptDescription', () => {
         it('gets a concept description', async () => {
-            const db = await createDatabase();
-            const repository = new ConceptDescriptionRepository(variable, db);
             const cd = await repository.getConceptDescription(
                 'www.vdi2770.com/blatt1/Entwurf/Okt18/cd/DocumentClassification/ClassificationSystem',
             );
@@ -51,16 +58,12 @@ describe('ConceptDescriptionRepository', () => {
         });
 
         it('throws an Error (unknown concept description)', async () => {
-            const db = await createDatabase();
-            const repository = new ConceptDescriptionRepository(variable, db);
             await expect(repository.getConceptDescription('unknown')).rejects.toThrow();
         });
     });
 
     describe('deleteConceptDescription', () => {
         it('gets a concept description', async () => {
-            const db = await createDatabase();
-            const repository = new ConceptDescriptionRepository(variable, db);
             await expect(
                 repository.deleteConceptDescription(
                     'www.vdi2770.com/blatt1/Entwurf/Okt18/cd/DocumentClassification/ClassificationSystem',
@@ -69,8 +72,6 @@ describe('ConceptDescriptionRepository', () => {
         });
 
         it('throws an Error (unknown concept description)', async () => {
-            const db = await createDatabase();
-            const repository = new ConceptDescriptionRepository(variable, db);
             await expect(repository.deleteConceptDescription('unknown')).rejects.toThrow();
         });
     });

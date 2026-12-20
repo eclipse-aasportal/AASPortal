@@ -10,7 +10,7 @@ import { Component, effect, ElementRef, inject, input, viewChild } from '@angula
 import { Subscription } from 'rxjs';
 import { TranslatePipe } from '@ngx-translate/core';
 
-import { LiveNode, LiveRequest, WebSocketData } from 'aas-core';
+import { LiveNode, LiveData, WebSocketData } from 'aas-core';
 import { Dashboard } from '../dashboard';
 import { DashboardApiService } from '../dashboard-api.service';
 import { ChartConfigurationTuple, DashboardChart } from '../dashboard-types';
@@ -48,13 +48,13 @@ export class ChartComponent extends Dashboard {
 
     public readonly chart = input<DashboardChart>();
 
-    public readonly requests = input<LiveRequest[]>([]);
+    public readonly requests = input<LiveData[]>([]);
 
     public readonly page = input('');
 
     public readonly href = input('');
 
-    private enterLiveMode(chart: DashboardChart, requests: LiveRequest[]): void {
+    private enterLiveMode(chart: DashboardChart, data: LiveData[]): void {
         if (this.configuration) {
             return;
         }
@@ -66,8 +66,8 @@ export class ChartComponent extends Dashboard {
                 if (chartContainer) {
                     this.configuration = this.createChart(chart, chartContainer.nativeElement);
                     if (this.webSocketSubscription) {
-                        for (const request of requests) {
-                            this.webSocket.sendMessage(this.createMessage(request));
+                        for (const item of data) {
+                            this.webSocket.sendMessage(this.createMessage(item));
                         }
                     }
                 }

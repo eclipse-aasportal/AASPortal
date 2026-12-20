@@ -7,7 +7,7 @@
  *****************************************************************************/
 
 import { Chart, ChartConfiguration, ChartDataset } from 'chart.js';
-import { aas, LiveNode, LiveRequest } from 'aas-core';
+import { aas, LiveNode, LiveData } from 'aas-core';
 import { WritableSignal } from '@angular/core';
 
 export type DashboardColor = string;
@@ -58,7 +58,7 @@ export type DashboardPage = {
     name: string;
     active: boolean;
     items: DashboardChartItem[];
-    requests: LiveRequest[];
+    requests: LiveData[];
 };
 
 export type DashboardState = DashboardPage[];

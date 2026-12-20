@@ -9,7 +9,7 @@
 /** Defines a WebSocket subscription.  */
 export abstract class SocketSubscription {
     /** Opens the subscription. */
-    public abstract open(): void;
+    public abstract open(): Promise<void>;
 
     /** Closes the subscription. */
     public abstract close(): void;

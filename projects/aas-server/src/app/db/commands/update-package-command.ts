@@ -24,7 +24,6 @@ export class UpdatePackageCommand extends PackageCommand {
         reject: (reason: Error) => void,
         private readonly packageId: string,
         private readonly sourceFile: string,
-        private readonly filename: string,
     ) {
         super(database, resolve, reject);
 
