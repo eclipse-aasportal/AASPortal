@@ -81,7 +81,7 @@
     "marked": "^18.1.1",
     "mongoose": "^9.11.2",
     "multer": "^2.4.0",
-    "mysql2": "^3.24.6",
+    "mysql2": "^3.27.0",
     "nanoid": "^6.0.2",
     "node-opcua": "^2.187.9",
     "node-opcua-client-crawler": "^2.127.1",
