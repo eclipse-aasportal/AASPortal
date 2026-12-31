@@ -55,7 +55,6 @@ export function createDocument(idShort: string): AASDocument {
         id: `http://aas/${idShort}`,
         idShort,
         address: 'address',
-        timestamp: 0,
         endpoint: 'Endpoint',
     };
 }

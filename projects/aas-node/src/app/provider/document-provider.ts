@@ -6,10 +6,10 @@
  *
  *****************************************************************************/
 
-import { inject, singleton } from 'tsyringe';
+import { container, singleton } from 'tsyringe';
 import path from 'path';
 import { Readable } from 'stream';
-import { LOGGER, type Logger } from 'aas-package';
+import { LOGGER } from 'aas-package';
 import {
     AASDocument,
     aas,
@@ -27,15 +27,13 @@ import { ImageProcessing } from '../image-processing.js';
 import { EndpointClientFactory } from '../client/endpoint-client-factory.js';
 import { ERRORS } from '../errors.js';
 import { thumbnailToObjectUrl } from '../utilities.js';
-import { AAS_INDEX, type AASIndex } from '../index/aas-index.js';
+import { AAS_INDEX, isIndexed } from '../index/aas-index.js';
 
 @singleton()
 export class DocumentProvider {
-    public constructor(
-        @inject(EndpointClientFactory) private readonly clientFactory: EndpointClientFactory,
-        @inject(AAS_INDEX) private readonly index: AASIndex,
-        @inject(LOGGER) private readonly logger: Logger,
-    ) {}
+    private readonly clientFactory = container.resolve(EndpointClientFactory);
+    private readonly index = container.resolve(AAS_INDEX);
+    private readonly logger = container.resolve(LOGGER);
 
     /**
      * Gets a limited number of AAS documents from a given position. Limit and position are stored in a cursor object.
@@ -68,25 +66,37 @@ export class DocumentProvider {
         id: string,
         auth: AASEndpointAuth[] = [],
     ): Promise<AASDocument> {
-        const document = await this.index.find(endpoint, modelType, id);
-        if (document) {
-            const headers = auth.find(item => item.name === document.endpoint)?.headers;
-            const client = this.clientFactory.create(await this.index.getEndpoint(document.endpoint), headers);
+        const row = await this.index.get(endpoint, id, modelType);
+        if (row) {
+            const headers = auth.find(item => item.name === row.endpoint)?.headers;
+            const client = this.clientFactory.create(await this.index.getEndpoint(row.endpoint), headers);
             try {
                 await client.open();
-                document.content = await client.getEnvironment(document.address);
-                if (document.thumbnail === null) {
+                row.content = await client.getEnvironment(row.address);
+                if (row.thumbnail === null) {
                     try {
-                        const thumbnail = await thumbnailToObjectUrl(await client.getThumbnail(document.address));
+                        const thumbnail = await thumbnailToObjectUrl(await client.getThumbnail(row.address));
                         if (thumbnail) {
-                            document.thumbnail = thumbnail;
-                            await this.index.update(document.endpoint, document.id, { thumbnail });
+                            row.thumbnail = thumbnail;
+                            this.index.update(row.endpoint, row.id, { thumbnail }).catch(error => {
+                                this.logger.error(
+                                    `Failed to update thumbnail for ${row.endpoint}/${row.id}: ${error?.message ?? error}`,
+                                );
+                            });
                         }
                     } catch {
-                        document.thumbnail = undefined;
+                        row.thumbnail = undefined;
                     }
                 }
 
+                if (!isIndexed(row)) {
+                    this.index.create(row.endpoint, row.id, row.content).catch(error => {
+                        this.logger.error(`Failed to index ${row.endpoint}/${row.id}: ${error?.message ?? error}`);
+                    });
+                }
+
+                // eslint-disable-next-line @typescript-eslint/no-unused-vars
+                const { submodels, ...document } = row;
                 return document;
             } finally {
                 await client.close();
@@ -125,11 +135,15 @@ export class DocumentProvider {
         id: string,
         auth: Record<string, string> | undefined,
     ): Promise<NodeJS.ReadableStream | undefined> {
-        const document = await this.index.get(endpoint, 'AssetAdministrationShell', id);
+        const { address } = await this.index.select(endpoint, id, 'address');
+        if (!address) {
+            throw new ApplicationError(ERRORS.AAS_NOT_FOUND, { endpoint, id }, 404);
+        }
+
         const client = this.clientFactory.create(await this.index.getEndpoint(endpoint), auth);
         try {
             await client.open();
-            return await client.getThumbnail(document.address);
+            return await client.getThumbnail(address);
         } finally {
             await client.close();
         }
@@ -152,16 +166,17 @@ export class DocumentProvider {
         auth: Record<string, string> | undefined,
         options?: object,
     ): Promise<NodeJS.ReadableStream> {
-        const document = await this.index.get(endpoint, 'AssetAdministrationShell', id);
+        const { address } = await this.index.select(endpoint, id, 'address');
+        if (!address) {
+            throw new ApplicationError(ERRORS.AAS_NOT_FOUND, { endpoint, id }, 404);
+        }
+
         let stream: NodeJS.ReadableStream;
         const client = this.clientFactory.create(await this.index.getEndpoint(endpoint), auth);
         try {
             await client.open();
-            if (!isLoadedEnvironment(document.content)) {
-                document.content = await client.getEnvironment(document.address);
-            }
-
-            const dataElement: aas.DataElement | undefined = selectReferable(document.content, smId, idShortPath);
+            const env = await client.getEnvironment(address);
+            const dataElement: aas.DataElement | undefined = selectReferable(env, smId, idShortPath);
             if (!dataElement) {
                 throw new Error('DataElement not found.');
             }
@@ -171,7 +186,7 @@ export class DocumentProvider {
                     throw new Error('Invalid operation.');
                 }
 
-                stream = await client.getFile(document.address, dataElement);
+                stream = await client.getFile(address, dataElement);
                 const extension = dataElement.value ? path.extname(dataElement.value).toLowerCase() : '';
                 const imageOptions = options as { width?: number; height?: number };
                 if (dataElement.contentType.startsWith('image/')) {
@@ -213,15 +228,15 @@ export class DocumentProvider {
         content: aas.Environment,
         auth: Record<string, string> | undefined,
     ): Promise<void> {
-        const document = await this.index.get(endpoint, 'AssetAdministrationShell', id);
-        if (!document) {
+        const { address } = await this.index.select(endpoint, id, 'address');
+        if (!address) {
             throw new Error(`The destination document ${id} is not available.`);
         }
 
         const client = this.clientFactory.create(await this.index.getEndpoint(endpoint), auth);
         try {
             await client.open();
-            await client.setEnvironment(document.address, content);
+            await client.setEnvironment(address, content);
         } finally {
             await client.close();
         }
@@ -240,15 +255,9 @@ export class DocumentProvider {
         operation: aas.Operation,
         auth: Record<string, string> | undefined,
     ): Promise<aas.Operation> {
-        const document = await this.index.get(endpoint, 'AssetAdministrationShell', id);
         const client = this.clientFactory.create(await this.index.getEndpoint(endpoint), auth);
         try {
             await client.open();
-            let env = document.content;
-            if (!env) {
-                env = await client.getEnvironment(document.address);
-            }
-
             return await client.invoke(operation);
         } finally {
             await client.close();

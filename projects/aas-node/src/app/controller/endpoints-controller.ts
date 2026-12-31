@@ -24,7 +24,7 @@ import {
 } from 'tsoa';
 import express from 'express';
 
-import { ApplicationError, AASEndpointAuth, type AASEndpoint, UpdateIndexStatus } from 'aas-core';
+import { ApplicationError, AASEndpointAuth, type AASEndpoint, UpdateIndexStatus, AASEndpointSchema } from 'aas-core';
 import { decodeBase64Url } from 'aas-package';
 
 import { EndpointProvider } from '../provider/endpoint-provider.js';
@@ -98,7 +98,12 @@ export class EndpointsController extends Controller {
     @Security('oauth2', ['admin'])
     @OperationId('AddEndpoint')
     public async addEndpoint(@Body() endpoint: AASEndpoint): Promise<void> {
-        await this.provider.addEndpoint(endpoint);
+        const result = AASEndpointSchema.safeParse(endpoint);
+        if (!result.success) {
+            throw new ApplicationError(ERRORS.INVALID_ENDPOINT_NAME, undefined, 422);
+        }
+
+        await this.provider.addEndpoint(result.data);
     }
 
     /**

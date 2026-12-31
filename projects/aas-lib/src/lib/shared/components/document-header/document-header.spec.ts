@@ -104,7 +104,7 @@ describe('DocumentHeader', () => {
             endpoint: 'https://example.com/api',
             id: 'urn:example:aas:one',
             idShort: 'Test shell',
-            timestamp: 0,
+            version: '1.0',
         };
     }
 });

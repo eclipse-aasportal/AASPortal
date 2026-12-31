@@ -7,8 +7,8 @@
  *****************************************************************************/
 
 import { streamToObjectUrl } from 'aas-package';
-import { ImageProcessing } from './image-processing.js';
 import { ApplicationError } from 'aas-core';
+import { ImageProcessing } from './image-processing.js';
 
 /**
  * Converts a URL object or string to a sanitized string representation.

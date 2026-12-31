@@ -7,6 +7,7 @@
  *****************************************************************************/
 
 import 'reflect-metadata';
+import { container } from 'tsyringe';
 import { afterEach, beforeEach, describe, expect, it, Mocked, vi } from 'vitest';
 import { PoolConnection, ResultSetHeader } from 'mysql2/promise';
 import { AASDocument, AASEndpoint } from 'aas-core';
@@ -15,7 +16,6 @@ import { LOGGER, Logger } from 'aas-package';
 import { DocumentCount, MdbConceptDescriptionIds, MdbDocument, MdbEndpoint, MdbIndex } from './mdb-index.js';
 import { Variable } from '../variable.js';
 import { createSpyObj } from '../../test/mocks.js';
-import { container } from 'tsyringe';
 
 function createResults(endpoint: string, count: number, start: number = 1): MdbDocument[] {
     const results: MdbDocument[] = [];
@@ -30,7 +30,8 @@ function createResults(endpoint: string, count: number, start: number = 1): MdbD
                 idShort: `idShort-${i}`,
                 assetId: `assetId-${i}`,
                 thumbnail: null,
-                timestamp: new Date(123456789),
+                version: '1.0',
+                submodels: null,
             });
         }
     }
@@ -39,19 +40,29 @@ function createResults(endpoint: string, count: number, start: number = 1): MdbD
 }
 
 function toDocuments(results: MdbDocument[]): AASDocument[] {
-    return results.map(
-        result =>
-            ({
-                address: result.address,
-                endpoint: result.endpoint,
-                id: result.id,
-                idShort: result.idShort,
-                assetId: result.assetId!,
-                thumbnail: undefined,
-                timestamp: result.timestamp.getTime(),
-                content: null,
-            }) satisfies AASDocument,
-    );
+    return results.map(result => {
+        const document: AASDocument = {
+            address: result.address,
+            endpoint: result.endpoint,
+            id: result.id,
+            idShort: result.idShort,
+            content: null,
+        };
+
+        if (result.assetId) {
+            document.assetId = result.assetId;
+        }
+
+        if (result.thumbnail) {
+            document.thumbnail = result.thumbnail;
+        }
+
+        if (result.version) {
+            document.version = result.version;
+        }
+
+        return document;
+    });
 }
 
 describe('MdbIndex', () => {
@@ -886,12 +897,22 @@ describe('MdbIndex', () => {
                 index.update('Endpoint 1', 'http://document/aas', {
                     address: 'address',
                     idShort: 'idShort',
-                    timestamp: 123,
                 }),
             ).resolves.toEqual(void 0);
 
             expect(connection.beginTransaction).toHaveBeenCalled();
-            expect(connection.query).toHaveBeenCalledTimes(2);
+            expect(connection.query).toHaveBeenNthCalledWith(
+                1,
+                'SELECT uuid FROM documents WHERE endpoint = ? AND id = ?;',
+                ['Endpoint 1', 'http://document/aas'],
+            );
+
+            expect(connection.query).toHaveBeenNthCalledWith(
+                2,
+                'UPDATE documents SET address = ?, idShort = ? WHERE uuid = ?;',
+                ['address', 'idShort', '1'],
+            );
+
             expect(connection.commit).toHaveBeenCalled();
         });
 
@@ -902,7 +923,6 @@ describe('MdbIndex', () => {
                 index.update('Endpoint 1', 'http://document/aas', {
                     address: 'address',
                     idShort: 'idShort',
-                    timestamp: 123,
                 }),
             ).resolves.toEqual(void 0);
 
@@ -920,7 +940,6 @@ describe('MdbIndex', () => {
                     id: 'http://document/aas',
                     address: 'address',
                     idShort: 'idShort',
-                    timestamp: 123,
                 } satisfies AASDocument),
             ).resolves.toEqual(void 0);
 
@@ -930,8 +949,8 @@ describe('MdbIndex', () => {
         });
     });
 
-    describe('find', () => {
-        it('finds a document in the index', async () => {
+    describe('get', () => {
+        it('gets a document in the index', async () => {
             const result: MdbDocument = {
                 constructor: { name: 'RowDataPacket' },
                 uuid: '1',
@@ -941,18 +960,18 @@ describe('MdbIndex', () => {
                 idShort: 'idShort',
                 assetId: 'assetId',
                 thumbnail: null,
-                timestamp: new Date(123),
+                version: null,
+                submodels: null,
             };
 
             connection.query.mockResolvedValue([[result], []]);
-            await expect(index.find('Endpoint 1', 'AssetAdministrationShell', 'http://document/aas')).resolves.toEqual({
+            await expect(index.get('Endpoint 1', 'http://document/aas')).resolves.toEqual({
                 endpoint: 'Endpoint 1',
                 id: 'http://document/aas',
                 address: 'address',
                 idShort: 'idShort',
                 assetId: 'assetId',
                 content: null,
-                timestamp: 123,
             } satisfies AASDocument);
         });
     });

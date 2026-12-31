@@ -11,7 +11,6 @@ import { container, instanceCachingFactory } from 'tsyringe';
 import net from 'node:net';
 import readline from 'node:readline';
 import { existsSync, unlinkSync } from 'node:fs';
-import { noop } from 'aas-core';
 import { LOGGER, LogClient } from 'aas-package';
 
 import { decode, Request, Response, encode } from './scan-protocols.js';
@@ -77,11 +76,11 @@ const server = net.createServer(socket => {
     });
 
     socket.on('close', () => {
-        noop();
+        container.resolve(LOGGER).info('Socket closed');
     });
 
-    socket.on('error', () => {
-        noop();
+    socket.on('error', err => {
+        container.resolve(LOGGER).error('Socket error: ' + err?.message);
     });
 });
 

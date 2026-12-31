@@ -30,13 +30,7 @@ export class Scanner extends EventEmitter<ScannerEventMap> {
         this.index.getEndpoints().then(endpoints => {
             for (const endpoint of endpoints) {
                 if (endpoint.schedule?.type === 'every') {
-                    const ms = endpoint.schedule.values?.at(0);
-                    if (typeof ms === 'number') {
-                        const timeout = setTimeout(async () => {
-                            await this.scan(endpoint);
-                        }, ms);
-                        this.timeouts.set(endpoint.name, timeout);
-                    }
+                    
                 }
             }
         });
@@ -47,6 +41,10 @@ export class Scanner extends EventEmitter<ScannerEventMap> {
             case 'ping':
                 return 'pong';
             case 'scan': {
+                if (this.jobs.has(req.endpoint)) {
+                    return;
+                }
+
                 const endpoint = await this.index.getEndpoint(req.endpoint);
                 this.scan(endpoint);
                 return;
@@ -61,24 +59,24 @@ export class Scanner extends EventEmitter<ScannerEventMap> {
     }
 
     private scan(endpoint: AASEndpoint): Promise<void> {
-        const scanner = this.factory.create(endpoint);
-        this.jobs.set(endpoint.name, scanner);
-        scanner.on('start', this.postStart);
-        scanner.on('update', this.postUpdate);
-        scanner.on('delete', this.postDelete);
-        scanner.on('add', this.postAdd);
-        scanner.on('progress', this.postProgress);
-        scanner.on('error', this.onError);
-        scanner.on('end', this.postEnd);
-        return scanner.scan(this.index, endpoint).finally(() => {
-            scanner.off('start', this.postStart);
-            scanner.off('update', this.postUpdate);
-            scanner.off('delete', this.postDelete);
-            scanner.off('add', this.postAdd);
-            scanner.off('progress', this.postProgress);
-            scanner.off('error', this.onError);
-            scanner.off('end', this.postEnd);
-            scanner.dispose();
+        const scan = this.factory.create(endpoint);
+        this.jobs.set(endpoint.name, scan);
+        scan.on('start', this.postStart);
+        scan.on('update', this.postUpdate);
+        scan.on('delete', this.postDelete);
+        scan.on('add', this.postAdd);
+        scan.on('progress', this.postProgress);
+        scan.on('error', this.onError);
+        scan.on('end', this.postEnd);
+        return scan.scan(this.index, endpoint).finally(() => {
+            scan.off('start', this.postStart);
+            scan.off('update', this.postUpdate);
+            scan.off('delete', this.postDelete);
+            scan.off('add', this.postAdd);
+            scan.off('progress', this.postProgress);
+            scan.off('error', this.onError);
+            scan.off('end', this.postEnd);
+            scan.dispose();
             this.jobs.delete(endpoint.name);
         });
     }

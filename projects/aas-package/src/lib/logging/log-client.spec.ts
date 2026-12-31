@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vite
 import { LogClient } from './log-client.js';
 import { LogLevel, LogMessage } from './logger.js';
 import { createEndpoint } from '../utilities.js';
+import { timeStamp } from 'node:console';
 
 const mocks = vi.hoisted(() => ({
     connect: vi.fn(),

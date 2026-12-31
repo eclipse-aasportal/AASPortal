@@ -75,8 +75,11 @@ export abstract class EndpointClient {
             idShort: aas.idShort,
             assetId: aas.assetInformation.globalAssetId,
             content: environment,
-            timestamp: Date.now(),
         };
+
+        if (aas.administration?.version) {
+            document.version = aas.administration.version;
+        }
 
         const thumbnail = await this.createThumbnail(address);
         if (thumbnail) {
@@ -228,5 +231,23 @@ export abstract class EndpointClient {
         } catch {
             return undefined;
         }
+    }
+
+    protected toDocument(shell: aas.AssetAdministrationShell): AASDocument {
+        const document: AASDocument = {
+            address: shell.id,
+            assetId: shell.assetInformation.globalAssetId,
+            content: { assetAdministrationShells: [shell] },
+            endpoint: this.endpoint.name,
+            id: shell.id,
+            idShort: shell.idShort,
+            thumbnail: null,
+        };
+
+        if (shell.administration?.version) {
+            document.version = shell.administration.version;
+        }
+
+        return document;
     }
 }

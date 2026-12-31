@@ -11,10 +11,10 @@ import { describe, beforeEach, it, expect, Mocked, vi, afterEach } from 'vitest'
 import { container } from 'tsyringe';
 import fs from 'fs';
 import { Readable } from 'stream';
-import { AASDocument, AASEndpoint } from 'aas-core';
+import { AASEndpoint } from 'aas-core';
 import { PackageProvider } from './package-provider.js';
 import { EndpointClientFactory } from '../client/endpoint-client-factory.js';
-import { AAS_INDEX, AASIndex } from '../index/aas-index.js';
+import { AAS_INDEX, AASDocumentRow, AASIndex } from '../index/aas-index.js';
 import { createSpyObj } from '../../test/mocks.js';
 import { EndpointClient } from '../client/endpoint-client.js';
 import { resolve } from 'path';
@@ -35,19 +35,18 @@ describe('PackageProvider', () => {
     let clientFactory: Mocked<EndpointClientFactory>;
     let client: Mocked<EndpointClient>;
     const endpoint: AASEndpoint = { name: 'Samples', url: 'file:///samples', type: 'FileSystem' };
-    const document: AASDocument = {
+    const document: AASDocumentRow = {
         id: 'urn:test:aas',
         idShort: 'TestAAS',
         endpoint: endpoint.name,
         address: 'test.aasx',
-        timestamp: 0,
     };
 
     const headers = { authorization: 'Bearer token' };
 
     beforeEach(() => {
         vi.useFakeTimers();
-        index = createSpyObj<AASIndex>(['delete', 'get', 'getEndpoint', 'insert']);
+        index = createSpyObj<AASIndex>(['delete', 'select', 'getEndpoint', 'insert']);
         clientFactory = createSpyObj<EndpointClientFactory>(['create']);
         client = createSpyObj<EndpointClient>([
             'close',
@@ -83,7 +82,7 @@ describe('PackageProvider', () => {
         it('opens the endpoint client, returns its package stream, and closes it', async () => {
             const stream = Readable.from('package');
             index.getEndpoint.mockResolvedValue(endpoint);
-            index.get.mockResolvedValue(document);
+            index.select.mockResolvedValue({ address: document.address });
             client.getPackage.mockResolvedValue(stream);
 
             await expect(provider.getPackage(endpoint.name, document.id, headers)).resolves.toBe(stream);
@@ -96,7 +95,7 @@ describe('PackageProvider', () => {
 
         it('closes the client when downloading the package fails', async () => {
             index.getEndpoint.mockResolvedValue(endpoint);
-            index.get.mockResolvedValue(document);
+            index.select.mockResolvedValue({ address: document.address });
             client.getPackage.mockRejectedValue(new Error('Download failed'));
 
             await expect(provider.getPackage(endpoint.name, document.id)).rejects.toThrow('Download failed');
@@ -148,7 +147,7 @@ describe('PackageProvider', () => {
     describe('deletePackage', () => {
         it('deletes a known package from the endpoint and index', async () => {
             index.getEndpoint.mockResolvedValue(endpoint);
-            index.get.mockResolvedValue(document);
+            index.select.mockResolvedValue({ address: document.address });
 
             await expect(provider.deletePackage(endpoint.name, document.id, headers)).resolves.toBeUndefined();
 
@@ -160,7 +159,7 @@ describe('PackageProvider', () => {
 
         it('does not create a client when the package is absent from the index', async () => {
             index.getEndpoint.mockResolvedValue(endpoint);
-            index.get.mockResolvedValue(undefined as never);
+            index.select.mockResolvedValue({});
 
             await provider.deletePackage(endpoint.name, document.id);
 

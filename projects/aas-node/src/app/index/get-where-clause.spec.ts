@@ -62,9 +62,10 @@ describe('getWhereClause', () => {
             const values: unknown[] = [];
 
             expect(getWhereClause(clause, values)).toBe(
-                "EXISTS (SELECT 1 FROM elements AS e WHERE d.uuid = e.uuid AND (e.modelType = 'prop' AND e.idShort LIKE ? AND e.booleanValue ? <> 0 OR e.modelType = 'prop' AND e.idShort LIKE ? AND e.booleanValue ? = 0))",
+                "EXISTS (SELECT 1 FROM elements AS e WHERE d.uuid = e.uuid AND (e.modelType = 'prop' AND e.idShort LIKE ? AND e.booleanValue = ? OR e.modelType = 'prop' AND e.idShort LIKE ? AND e.booleanValue <> ?))",
             );
-            expect(values).toEqual(['%active%', true, '%disabled%', true]);
+
+            expect(values).toEqual(['%active%', 1, '%disabled%', 1]);
         });
 
         it('preserves grouping for nested OR conditions', () => {

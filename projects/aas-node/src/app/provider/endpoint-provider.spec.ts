@@ -119,6 +119,7 @@ describe('EndpointController', () => {
                 type: 'EndpointAdded',
                 endpoint: configuredEndpoint,
             });
+
             expect(scanner.startScan).toHaveBeenCalledWith(configuredEndpoint.name);
         });
 

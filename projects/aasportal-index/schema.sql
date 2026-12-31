@@ -18,8 +18,8 @@ CREATE TABLE documents (
     id VARCHAR(255) NOT NULL,
     idShort VARCHAR(128) NOT NULL,
     assetId VARCHAR(255),
-    thumbnail TEXT,
-    timestamp DATETIME,
+    version VARCHAR(10),
+    submodels TEXT,
     UNIQUE KEY uq_doc (id, endpoint),
     FULLTEXT KEY ft_doc (id, idShort, assetId),
     CONSTRAINT fk_doc_endpoint FOREIGN KEY (endpoint) REFERENCES endpoints (name) ON DELETE CASCADE

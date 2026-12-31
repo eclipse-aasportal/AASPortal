@@ -27,7 +27,7 @@ describe('DocumentCache', () => {
             id: 'doc-1',
             idShort: 'Document 1',
             address: '',
-            timestamp: 0,
+            version: '1.0',
             endpoint: '',
         };
 
@@ -50,7 +50,7 @@ describe('DocumentCache', () => {
             id: 'doc-3',
             idShort: 'Document 3',
             address: '',
-            timestamp: 0,
+            version: '1.0',
             endpoint: '',
         };
 

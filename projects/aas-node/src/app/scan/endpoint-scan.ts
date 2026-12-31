@@ -13,8 +13,8 @@ import path from 'path/posix';
 import { container, Disposable } from 'tsyringe';
 import { aas, AASDocument, AASEndpoint, convertToString, getSemanticId, PagedResult, traverse } from 'aas-core';
 import { Variable } from '../variable.js';
-import { EndpointScanDatabase } from './endpoint-scan-database.js';
-import { AASIndex } from '../index/aas-index.js';
+import { ADDED, EndpointScanDatabase, ShellState, UNCHANGED, UPDATED } from './endpoint-scan-database.js';
+import { AASDocumentRow, AASDocumentUpdate, AASIndex } from '../index/aas-index.js';
 import { ScanController } from './scan-controller.js';
 
 export type EndpointScanEventMap = {
@@ -75,7 +75,7 @@ export abstract class EndpointScan extends EventEmitter<EndpointScanEventMap> im
 
             await Promise.allSettled([
                 this.scanForDeletedShellsAndUpdateThumbnail(index, endpoint.name),
-                this.createOrUpdateSearchIndex(index, endpoint.name),
+                this.createOrUpdateIndex(index, endpoint.name),
             ]);
         } catch (error) {
             this.emit('error', this, `Scanning endpoint "${endpoint.name}" failed: ${convertToString(error)}`);
@@ -140,54 +140,57 @@ export abstract class EndpointScan extends EventEmitter<EndpointScanEventMap> im
      */
     protected abstract getConceptDescriptions(cursor: string | undefined): Promise<PagedResult<aas.ConceptDescription>>;
 
-    private registerSubmodels(submodelRefs: aas.Reference[], b: AASDocument): void {
-        this.scanDb.registerSubmodels(submodelRefs, b.id);
-    }
-
     private async scanForNewAndUpdatedShells(index: AASIndex, endpoint: string): Promise<void> {
         let cursor: string | undefined;
         do {
             const result = await this.getDocuments(cursor);
-            for (const b of result.result) {
+            for (const a of result.result) {
                 if (this.controller.cancelRequested) {
                     break;
                 }
 
-                const a = await index.find(endpoint, 'AssetAdministrationShell', b.id);
-                if (a === undefined) {
-                    this.scanDb.setShellChanged(b.id, true);
-                    await index.insert(b);
-                    this.emit('add', this, b);
-                } else {
-                    if (a.idShort !== b.idShort || a.assetId !== b.assetId) {
-                        await index.update(b.endpoint, b.id, {
-                            idShort: b.idShort,
-                            assetId: b.assetId,
-                            thumbnail: a.thumbnail,
-                        });
-                        this.emit('update', this, b);
-                    }
-
-                    if (this.now - b.timestamp > this.variable.AAS_EXPIRES_IN) {
-                        await index.clear(endpoint, b.id);
-                        this.scanDb.setShellChanged(b.id, true);
-                    } else {
-                        this.scanDb.setShellChanged(b.id, false);
-                    }
-                }
-
-                const shell = b.content?.assetAdministrationShells?.at(0);
-                if (!shell || !shell.submodels) {
+                const shell = a.content?.assetAdministrationShells?.at(0);
+                if (!shell) {
                     continue;
                 }
 
-                this.registerSubmodels(shell.submodels, b);
-                this.submodelCount += shell.submodels.length;
+                const b = await index.get(endpoint, a.id);
+                let state: ShellState = UNCHANGED;
+                if (b === undefined) {
+                    await index.insert(a);
+                    state = ADDED;
+                    this.emit('add', this, a);
+                } else {
+                    const update = this.getUpdate(a, b);
+                    if (update) {
+                        await index.update(a.endpoint, a.id, update);
+                        state = UPDATED;
+                        this.emit('update', this, a);
+                    }
+                }
+
+                this.scanDb.registerShell(shell.id, state);
+                if (shell.submodels && shell.submodels.length > 0) {
+                    this.registerSubmodels(shell.submodels, shell.id, b);
+                    this.submodelCount += shell.submodels.length;
+                }
+
                 ++this.shellCount;
             }
 
             cursor = result.paging_metadata.cursor;
         } while (cursor && !this.controller.cancelRequested);
+    }
+
+    private registerSubmodels(submodels: aas.Reference[], id: string, row?: AASDocumentRow): void {
+        const b = row?.submodels ?? {};
+        const a: Record<string, string | null> = {};
+        for (const ref of submodels) {
+            const id = ref.keys[0].value;
+            a[id] = id in b ? b[id] : null;
+        }
+
+        this.scanDb.registerSubmodels(a, id);
     }
 
     private async scanForDeletedShellsAndUpdateThumbnail(index: AASIndex, endpoint: string): Promise<void> {
@@ -205,11 +208,10 @@ export abstract class EndpointScan extends EventEmitter<EndpointScanEventMap> im
                     await index.delete(endpoint, document.id);
                     this.emit('delete', this, document);
                 } else {
-                    const expired = this.now - document.timestamp > this.variable.AAS_EXPIRES_IN;
-                    if (!document.thumbnail || expired) {
+                    if (!document.thumbnail) {
                         const thumbnail = await this.getThumbnail(document.address);
                         if (thumbnail) {
-                            await index.update(document.endpoint, document.id, { thumbnail, timestamp: this.now });
+                            await index.update(document.endpoint, document.id, { thumbnail });
                             this.emit('update', this, document);
                         }
                     }
@@ -222,23 +224,7 @@ export abstract class EndpointScan extends EventEmitter<EndpointScanEventMap> im
         } while (cursor && !this.controller.cancelRequested);
     }
 
-    private async scanConceptDescriptions(): Promise<void> {
-        let cursor: string | undefined;
-        do {
-            const result = await this.getConceptDescriptions(cursor);
-            for (const conceptDescription of result.result) {
-                if (this.controller.cancelRequested) {
-                    return;
-                }
-
-                this.scanDb.registerConceptDescription(conceptDescription);
-            }
-
-            cursor = result.paging_metadata.cursor;
-        } while (cursor && !this.controller.cancelRequested);
-    }
-
-    private async createOrUpdateSearchIndex(index: AASIndex, endpoint: string): Promise<void> {
+    private async createOrUpdateIndex(index: AASIndex, endpoint: string): Promise<void> {
         let cursor: string | undefined;
         do {
             const result = await this.getSubmodels(cursor);
@@ -249,18 +235,33 @@ export abstract class EndpointScan extends EventEmitter<EndpointScanEventMap> im
 
                 this.computeProgress();
 
-                const shellIds = this.scanDb.getSubmodelShellIds(submodel.id);
-                if (shellIds.length === 0) {
+                const submodelInfo = this.scanDb.getSubmodel(submodel.id);
+                if (!submodelInfo) {
                     continue;
                 }
 
-                for (const shellId of shellIds) {
+                for (const shellId of submodelInfo.shellIds) {
                     if (this.controller.cancelRequested) {
                         return;
                     }
 
-                    if (this.scanDb.isShellChanged(shellId)) {
+                    const shellInfo = this.scanDb.getShell(shellId);
+                    if (!shellInfo) {
+                        continue;
+                    }
+
+                    const version = this.getVersion(submodel);
+                    if (shellInfo.state === ADDED || shellInfo.state !== UPDATED || version !== submodelInfo.version) {
+                        if (!shellInfo.cleared) {
+                            await index.clear(endpoint, shellId);
+                            this.scanDb.setShellIndexCleared(shellId);
+                        }
+
                         await index.create(endpoint, shellId, { submodels: [submodel] });
+                        let { submodels } = await index.select(endpoint, shellId, 'submodels');
+                        submodels = submodels ?? {};
+                        submodels[submodel.id] = version;
+                        await index.update(endpoint, shellId, { submodels });
                     }
                 }
 
@@ -271,6 +272,62 @@ export abstract class EndpointScan extends EventEmitter<EndpointScanEventMap> im
                 );
 
                 ++this.done;
+            }
+
+            cursor = result.paging_metadata.cursor;
+        } while (cursor && !this.controller.cancelRequested);
+    }
+
+    private getUpdate(a: AASDocument, b: AASDocumentRow): AASDocumentUpdate | undefined {
+        let changed = false;
+        const update: AASDocumentUpdate = {};
+        if (b.idShort !== a.idShort) {
+            update.idShort = a.idShort;
+            changed = true;
+        }
+
+        if (b.assetId !== a.assetId) {
+            update.assetId = a.assetId;
+            changed = true;
+        }
+
+        if (b.version !== a.version) {
+            update.version = a.version;
+            changed = true;
+        }
+
+        const submodels = a.content?.assetAdministrationShells?.at(0)?.submodels;
+        if (submodels) {
+            const bb = b.submodels ?? {};
+            changed = Object.keys(bb).length !== submodels.length;
+            const aa: Record<string, string | null> = {};
+            for (const ref of submodels) {
+                const id = ref.keys[0].value;
+                if (id in bb) {
+                    aa[id] = bb[id];
+                } else {
+                    aa[id] = null;
+                    changed = true;
+                }
+            }
+
+            changed = true;
+            update.submodels = aa;
+        }
+
+        return changed ? update : undefined;
+    }
+
+    private async scanConceptDescriptions(): Promise<void> {
+        let cursor: string | undefined;
+        do {
+            const result = await this.getConceptDescriptions(cursor);
+            for (const conceptDescription of result.result) {
+                if (this.controller.cancelRequested) {
+                    return;
+                }
+
+                this.scanDb.registerConceptDescription(conceptDescription);
             }
 
             cursor = result.paging_metadata.cursor;
@@ -299,5 +356,15 @@ export abstract class EndpointScan extends EventEmitter<EndpointScanEventMap> im
         return Array.from(map)
             .filter(([, value]) => value)
             .map(([key]) => key);
+    }
+
+    private getVersion(identifiable: aas.Identifiable): string {
+        const version = identifiable.administration?.version;
+        const revision = identifiable.administration?.revision;
+        if (version && revision) {
+            return `${version}.${revision}`;
+        }
+
+        return version ?? revision ?? 'N/D';
     }
 }

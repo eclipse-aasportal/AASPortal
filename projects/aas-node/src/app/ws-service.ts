@@ -76,14 +76,14 @@ export class WsService implements Disposable {
 
             const message = JSON.parse(data.toString()) as WebSocketData;
             if (message.type === 'LiveData') {
-                let subscription = this.subscriptions.get(ws);
-                if (subscription) {
-                    subscription.close();
-                }
-
                 const endpoints = this.clients.get(ws);
                 if (!endpoints) {
                     throw new Error('Client endpoints not found');
+                }
+
+                let subscription = this.subscriptions.get(ws);
+                if (subscription) {
+                    subscription.close();
                 }
 
                 const data = message.data as LiveData;

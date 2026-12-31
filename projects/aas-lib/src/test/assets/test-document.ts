@@ -15,7 +15,7 @@ export function createDocument(name: string, endpoint = 'http://localhost/contai
         endpoint: endpoint,
         address: '',
         content: { assetAdministrationShells: [], submodels: [], conceptDescriptions: [] },
-        timestamp: 123456,
+        version: '1.0',
     };
 
     return document;
@@ -28,7 +28,7 @@ export function createDocumentHeader(name: string, endpoint: string): AASDocumen
         endpoint: endpoint,
         address: '',
         content: null,
-        timestamp: 123456,
+        version: '1.0',
     };
 
     return document;

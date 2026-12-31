@@ -116,7 +116,7 @@ export function getWhereClause(claus: Clause, values: unknown[]): string {
         if (Array.isArray(value)) {
             values.push(value[0]);
             values.push(value[1]);
-            return ` AND e.bigintValue >= ? AND e.bigintValue <= ?`;
+            return ' AND e.bigintValue >= ? AND e.bigintValue <= ?';
         }
 
         values.push(value);
@@ -125,13 +125,13 @@ export function getWhereClause(claus: Clause, values: unknown[]): string {
 
     function createBooleanSqlTerm(operator: ConditionOperator, value: boolean, values: unknown[]): string {
         if (operator === '=') {
-            values.push(value);
-            return ` AND e.booleanValue ? <> 0`;
+            values.push(value ? 1 : 0);
+            return ' AND e.booleanValue = ?';
         }
 
         if (operator === '!=') {
-            values.push(value);
-            return ` AND e.booleanValue ? = 0`;
+            values.push(value ? 1 : 0);
+            return ' AND e.booleanValue <> ?';
         }
 
         throw new Error('Invalid operator.');

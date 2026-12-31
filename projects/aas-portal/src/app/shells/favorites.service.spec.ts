@@ -24,7 +24,7 @@ describe('FavoritesService', () => {
     const favorite: AASDocument = {
         address: 'http://localhost/aas',
         idShort: 'AAS',
-        timestamp: 0,
+        version: '1.0',
         id: 'http://localhost/aas',
         endpoint: 'endpoint',
     };

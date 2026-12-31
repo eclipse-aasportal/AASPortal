@@ -10,6 +10,7 @@ import { aas, AASDocument, AASEndpoint, PagedResult } from 'aas-core';
 import { ApiClient } from '../client/api/api-client.js';
 import { EndpointScan } from './endpoint-scan.js';
 import { thumbnailToObjectUrl } from '../utilities.js';
+import { AASDocumentRow } from '../index/aas-index.js';
 
 /**
  * Implements an automate to scan an AAS server for new, deleted or updated Asset Administration Shells.
@@ -42,7 +43,7 @@ export class AASServerScan extends EndpointScan {
      * @returns A page of AAS identifiers.
      */
     protected override async getDocuments(cursor: string | undefined): Promise<PagedResult<AASDocument>> {
-        return this.client.getDocuments(cursor);
+        return await this.client.getDocuments(cursor);
     }
 
     protected override async hasDocument(address: string): Promise<boolean> {

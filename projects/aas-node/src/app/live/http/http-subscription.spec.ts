@@ -20,7 +20,7 @@ describe('HttpSubscription', function () {
 
     beforeEach(() => {
         socket = createSpyObj<WebSocket>(['send']);
-        client = createSpyObj<ApiClient>(['close', 'readValue', 'resolveNodeId']);
+        client = createSpyObj<ApiClient>(['open', 'close', 'readValue', 'resolveNodeId', 'getEnvironment']);
 
         const reference: aas.Reference = {
             type: 'ModelReference',
@@ -57,8 +57,21 @@ describe('HttpSubscription', function () {
 
     it('open/close subscription', async () => {
         vi.useFakeTimers();
+        client.getEnvironment.mockResolvedValue({
+            assetAdministrationShells: [
+                {
+                    assetInformation: {
+                        assetKind: 'Instance',
+                    },
+                    id: 'aas/1',
+                    idShort: 'aas1',
+                    modelType: 'AssetAdministrationShell',
+                },
+            ],
+        });
+
         client.readValue.mockResolvedValue('42');
-        subscription.open();
+        await subscription.open();
         subscription.close();
         vi.advanceTimersByTime(500);
         expect(client.readValue).toHaveBeenCalledTimes(0);

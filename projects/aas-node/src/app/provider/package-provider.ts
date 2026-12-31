@@ -12,6 +12,7 @@ import path from 'path';
 
 import { EndpointClientFactory } from '../client/endpoint-client-factory.js';
 import { AAS_INDEX } from '../index/aas-index.js';
+import { ApplicationError } from 'aas-core';
 
 @singleton()
 export class PackageProvider {
@@ -31,11 +32,15 @@ export class PackageProvider {
         headers?: Record<string, string>,
     ): Promise<NodeJS.ReadableStream> {
         const endpoint = await this.index.getEndpoint(endpointName);
-        const document = await this.index.get(endpointName, 'AssetAdministrationShell', id);
+        const { address } = await this.index.select(endpointName, id, 'address');
+        if (!address) {
+            throw new ApplicationError('AAS_NOT_FOUND', { endpoint: endpointName, id }, 404);
+        }
+
         const client = this.clientFactory.create(endpoint, headers);
         try {
             await client.open();
-            return await client.getPackage(id, document.address);
+            return await client.getPackage(id, address);
         } finally {
             await client.close();
         }
@@ -82,11 +87,11 @@ export class PackageProvider {
      */
     public async deletePackage(endpointName: string, id: string, headers?: Record<string, string>): Promise<void> {
         const endpoint = await this.index.getEndpoint(endpointName);
-        const document = await this.index.get(endpointName, 'AssetAdministrationShell', id);
-        if (document) {
+        const { address } = await this.index.select(endpointName, id, 'address');
+        if (address) {
             const client = this.clientFactory.create(endpoint, headers);
             try {
-                await client.deletePackage(document.id, document.address);
+                await client.deletePackage(id, address);
                 await this.index.delete(endpointName, id);
             } finally {
                 await client.close();

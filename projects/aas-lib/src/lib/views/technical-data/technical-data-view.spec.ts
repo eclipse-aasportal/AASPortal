@@ -61,7 +61,7 @@ describe('TechnicalDataView', () => {
         document = {
             address: '',
             idShort: 'TechnicalDataAAS',
-            timestamp: 0,
+            version: '1.0',
             id: 'https://admin-shell.io/aas/TechnicalData/1/2',
             endpoint: 'Test',
             content: technicalData as aas.Environment,

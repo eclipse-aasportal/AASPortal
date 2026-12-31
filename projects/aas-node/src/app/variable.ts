@@ -12,9 +12,6 @@ import { LogLevel } from 'aas-package';
 
 @singleton()
 export class Variable {
-    /** The validity period of an AAS in milliseconds. */
-    public readonly AAS_EXPIRES_IN: number = process.env.AAS_EXPIRES_IN ? Number(process.env.AAS_EXPIRES_IN) : 86400000;
-
     /** The AASIndex realization. */
     public readonly AAS_INDEX: string = process.env.AAS_INDEX ?? 'aas-index.db';
 

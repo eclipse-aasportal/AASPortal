@@ -23,7 +23,7 @@ describe('HandoverDocumentationState', () => {
         document = {
             address: '',
             idShort: 'HandoverDocumentation',
-            timestamp: 0,
+            version: '1.0',
             id: 'https://admin-shell.io/idta/aas/HandoverDocumentation/1/2',
             endpoint: 'Test',
             content: handoverDocumentation_1_2 as aas.Environment,

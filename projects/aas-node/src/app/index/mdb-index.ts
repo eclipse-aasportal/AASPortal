@@ -26,7 +26,6 @@ import {
     isValidDate,
     parseDate,
     parseNumber,
-    ApplicationError,
     isMultiLanguageProperty,
     isFile,
     isBlob,
@@ -34,11 +33,18 @@ import {
     FilterExpressionParser,
 } from 'aas-core';
 
-import { AASDocumentUpdate, AASIndex, toAbbreviation, toDocumentId } from './aas-index.js';
 import { Variable } from '../variable.js';
 import { urlToString } from '../utilities.js';
-import { ERRORS } from '../errors.js';
 import { getWhereClause } from './get-where-clause.js';
+import {
+    AASDocumentColumn,
+    AASDocumentRow,
+    AASDocumentUpdate,
+    AASIndex,
+    getSubmodelsColumnValue,
+    toAbbreviation,
+    toDocumentId,
+} from './aas-index.js';
 
 const LIMIT = 100;
 
@@ -57,7 +63,8 @@ export interface MdbDocument extends RowDataPacket {
     idShort: string;
     assetId: string | null;
     thumbnail: string | null;
-    timestamp: Date;
+    version: string | null;
+    submodels: string | null;
 }
 
 export interface MdbConceptDescriptionIds extends RowDataPacket {
@@ -262,7 +269,7 @@ export class MdbIndex implements AASIndex {
         endpoint: string,
         cursor: string | undefined,
         limit: number = LIMIT,
-    ): Promise<PagedResult<AASDocument>> {
+    ): Promise<PagedResult<AASDocumentRow>> {
         let sql: string;
         const values: unknown[] = [endpoint];
         if (cursor) {
@@ -276,7 +283,7 @@ export class MdbIndex implements AASIndex {
         const connection = await this.getConnection();
         try {
             const [results] = await connection.query<MdbDocument[]>(sql, values);
-            const documents = results.map(result => this.toDocument(result));
+            const documents = results.map(result => this.toDocumentRow(result));
             return {
                 result: documents.slice(0, limit),
                 paging_metadata: {
@@ -308,25 +315,40 @@ export class MdbIndex implements AASIndex {
             if (document.address) {
                 items.push('address = ?');
                 params.push(document.address);
-            } else if (document.assetId) {
+            }
+
+            if (document.assetId) {
                 items.push('assetId = ?');
                 params.push(document.assetId);
-            } else if (document.idShort) {
+            }
+
+            if (document.idShort) {
                 items.push('idShort = ?');
                 params.push(document.idShort);
-            } else if (document.timestamp) {
-                items.push('timestamp = ?');
-                params.push(new Date(document.timestamp));
-            } else if (document.thumbnail) {
+            }
+
+            if (document.thumbnail) {
                 items.push('thumbnail = ?');
                 params.push(document.thumbnail);
             }
 
-            const sql = 'UPDATE documents SET ' + items.join(', ') + ' WHERE uuid = ?;';
-            params.push(uuid);
-            await connection.query<mysql.ResultSetHeader>(sql, params);
+            if (document.version) {
+                items.push('version = ?');
+                params.push(document.version);
+            }
 
-            if (document.content && document.content.submodels) {
+            if (document.submodels) {
+                items.push('submodels = ?');
+                params.push(JSON.stringify(document.submodels));
+            }
+
+            if (items.length > 0) {
+                const sql = 'UPDATE documents SET ' + items.join(', ') + ' WHERE uuid = ?;';
+                params.push(uuid);
+                await connection.query<mysql.ResultSetHeader>(sql, params);
+            }
+
+            if (document.content?.submodels) {
                 await connection.query<mysql.ResultSetHeader>('DELETE FROM elements WHERE uuid = ?;', [uuid]);
                 await this.traverseEnvironment(connection, uuid, document.content);
             }
@@ -346,7 +368,7 @@ export class MdbIndex implements AASIndex {
             await connection.beginTransaction();
             const uuid = nanoid();
             await connection.query<mysql.ResultSetHeader>(
-                'INSERT INTO documents (uuid, address, endpoint, id, idShort, assetId, thumbnail, timestamp) VALUES (?, ?, ?, ?, ?, ?, ?, ?);',
+                'INSERT INTO documents (uuid, address, endpoint, id, idShort, assetId, thumbnail, version, submodels) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);',
                 [
                     uuid,
                     document.address,
@@ -355,7 +377,8 @@ export class MdbIndex implements AASIndex {
                     document.idShort,
                     document.assetId ?? null,
                     document.thumbnail ?? null,
-                    new Date(document.timestamp),
+                    document.version ?? null,
+                    getSubmodelsColumnValue(document),
                 ],
             );
 
@@ -372,11 +395,11 @@ export class MdbIndex implements AASIndex {
         }
     }
 
-    public async find(
+    public async get(
         endpoint: string | undefined,
-        modelType: 'AssetAdministrationShell' | 'Asset',
         id: string,
-    ): Promise<AASDocument | undefined> {
+        modelType: 'AssetAdministrationShell' | 'Asset' = 'AssetAdministrationShell',
+    ): Promise<AASDocumentRow | undefined> {
         const connection = await this.getConnection();
         try {
             const document = endpoint
@@ -387,23 +410,55 @@ export class MdbIndex implements AASIndex {
                 return undefined;
             }
 
-            return this.toDocument(document);
+            return this.toDocumentRow(document);
         } finally {
             connection.release();
         }
     }
 
-    public async get(
-        endpoint: string | undefined,
-        modelType: 'AssetAdministrationShell' | 'Asset',
+    public async select(
+        endpoint: string,
         id: string,
-    ): Promise<AASDocument> {
-        const document = await this.find(endpoint, modelType, id);
-        if (!document) {
-            throw new ApplicationError(ERRORS.AAS_NOT_FOUND, { modelType, id }, 404);
-        }
+        ...columns: AASDocumentColumn[]
+    ): Promise<Partial<AASDocumentRow>> {
+        const connection = await this.getConnection();
+        try {
+            const sql = `SELECT ${columns.join(', ')} FROM documents WHERE endpoint = ? AND id = ?`;
+            const [records] = await connection.query<MdbDocument[]>(sql, [endpoint, id]);
+            const record = records[0];
+            const row: Partial<AASDocumentRow> = {};
+            if (!record) {
+                return row;
+            }
 
-        return document;
+            if (record.address !== undefined) {
+                row.address = record.address;
+            }
+
+            if (record.idShort !== undefined) {
+                row.idShort = record.idShort;
+            }
+
+            if (record.assetId != null) {
+                row.assetId = record.assetId;
+            }
+
+            if (record.thumbnail != null) {
+                row.thumbnail = record.thumbnail;
+            }
+
+            if (record.version != null) {
+                row.version = record.version;
+            }
+
+            if (record.submodels) {
+                row.submodels = JSON.parse(record.submodels) as Record<string, string | null>;
+            }
+
+            return row;
+        } finally {
+            connection.release();
+        }
     }
 
     public async delete(endpointName: string, id: string): Promise<boolean> {
@@ -516,6 +571,58 @@ export class MdbIndex implements AASIndex {
         } finally {
             connection.release();
         }
+    }
+
+    private toDocumentRow(result: MdbDocument): AASDocumentRow {
+        const row: AASDocumentRow = {
+            address: result.address,
+            endpoint: result.endpoint,
+            id: result.id,
+            idShort: result.idShort,
+            content: null,
+        };
+
+        if (result.assetId) {
+            row.assetId = result.assetId;
+        }
+
+        if (result.thumbnail) {
+            row.thumbnail = result.thumbnail;
+        }
+
+        if (result.version) {
+            row.version = result.version;
+        }
+
+        if (result.submodels) {
+            row.submodels = JSON.parse(result.submodels);
+        }
+
+        return row;
+    }
+
+    private toDocument(result: MdbDocument): AASDocument {
+        const document: AASDocument = {
+            address: result.address,
+            endpoint: result.endpoint,
+            id: result.id,
+            idShort: result.idShort,
+            content: null,
+        };
+
+        if (result.assetId) {
+            document.assetId = result.assetId;
+        }
+
+        if (result.thumbnail) {
+            document.thumbnail = result.thumbnail;
+        }
+
+        if (result.version) {
+            document.version = result.version;
+        }
+
+        return document;
     }
 
     private async getConnection(): Promise<mysql.PoolConnection> {
@@ -935,26 +1042,5 @@ export class MdbIndex implements AASIndex {
         }
 
         return endpoint;
-    }
-
-    private toDocument(result: MdbDocument): AASDocument {
-        const document: AASDocument = {
-            address: result.address,
-            endpoint: result.endpoint,
-            id: result.id,
-            idShort: result.idShort,
-            timestamp: result.timestamp.getTime(),
-            content: null,
-        };
-
-        if (result.assetId) {
-            document.assetId = result.assetId;
-        }
-
-        if (result.thumbnail) {
-            document.thumbnail = result.thumbnail;
-        }
-
-        return document;
     }
 }

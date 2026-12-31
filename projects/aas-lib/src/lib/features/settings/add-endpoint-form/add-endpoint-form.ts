@@ -8,7 +8,7 @@
 
 import { httpResource } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
-import { form, FormField, max, min, required, validate } from '@angular/forms/signals';
+import { form, FormField, max, min, pattern, required, validate } from '@angular/forms/signals';
 import { NgbActiveModal, NgbDropdownModule } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateDirective, TranslatePipe } from '@ngx-translate/core';
 import { AASEndpoint, AASEndpointScheduleType, AASEndpointType } from 'aas-core';
@@ -79,6 +79,9 @@ export class AddEndpointForm {
             }
 
             return null;
+        });
+        pattern(schemaPath.name, /^[a-zA-Z][a-zA-Z0-9- ]*[a-zA-Z0-9_]+$/, {
+            message: 'AddEndpointForm.ERROR_NAME_INVALID',
         });
         validate(schemaPath.url, ({ value, valueOf }) => {
             const result = validateEndpointUrl(value(), valueOf(schemaPath.type));

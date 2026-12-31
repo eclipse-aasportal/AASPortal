@@ -56,21 +56,23 @@ export type AASEndpointType = 'FileSystem' | 'AAS_API' | 'OPC_UA' | 'WebDAV';
 /** Represents an AAS endpoint. */
 export const AASEndpointSchema = z.object({
     headers: z.record(z.string(), z.string()).optional(),
-    name: z.string().min(1),
+    name: z.string().regex(/^[a-zA-Z][a-zA-Z0-9- ]*[a-zA-Z0-9_]+$/),
     schedule: AASEndpointScheduleSchema.optional(),
     type: z.literal(['FileSystem', 'AAS_API', 'OPC_UA', 'WebDAV']),
     url: z.url(),
     version: z.string().optional(),
 });
 
-export interface AASEndpoint {
-    name: string;
-    headers?: Record<string, string>;
-    schedule?: AASEndpointSchedule;
-    type: AASEndpointType;
-    url: string;
-    version?: string;
-}
+export type AASEndpoint = z.infer<typeof AASEndpointSchema>;
+
+// export interface AASEndpoint {
+//     name: string;
+//     headers?: Record<string, string>;
+//     schedule?: AASEndpointSchedule;
+//     type: AASEndpointType;
+//     url: string;
+//     version?: string;
+// }
 
 /** The index update status.  */
 export type UpdateIndexStatus = {
@@ -105,17 +107,19 @@ export interface AASDocumentId {
 export interface AASDocument extends AASDocumentId {
     /** The address of the AAS at the endpoint. */
     address: string;
-    /** The Asset identifier */
+    /** The Asset identifier. */
     assetId?: string;
-    /** The document content of type `Environment`, `null` if the content is not loaded or
-     * `undefined` if the content is not available. */
+    /**
+     * The document content of type `Environment`, `null` if the content is not loaded or
+     * `undefined` if the content is not available.
+     */
     content?: aas.Environment | null;
     /** The name of the AAS. */
     idShort: string;
-    /** A thumbnail. */
+    /** A thumbnail as blob URL. */
     thumbnail?: string | null;
-    /** The time at which the document was created. */
-    timestamp: number;
+    /** The version of the AAS in the format `<major>.<revision>`. */
+    version?: string;
 }
 
 /** Represents a page of AAS documents from the total set. */

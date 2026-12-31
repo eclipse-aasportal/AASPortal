@@ -42,7 +42,7 @@ describe('Document', () => {
                 address: 'a.json',
                 idShort: 'A',
                 assetId: 'http://customer.com/asset/a',
-                timestamp: 0,
+                version: '1.0',
             };
 
             b = {
@@ -51,7 +51,7 @@ describe('Document', () => {
                 address: 'b.json',
                 idShort: 'B',
                 assetId: 'http://customer.com/asset/b',
-                timestamp: 0,
+                version: '1.0',
             };
         });
 

@@ -10,24 +10,34 @@ import 'reflect-metadata';
 import { describe, beforeEach, it, expect, Mocked } from 'vitest';
 import { aas, AASDocument } from 'aas-core';
 
-import { Logger } from 'aas-package';
+import { LOGGER, Logger } from 'aas-package';
 
 import { DocumentProvider } from './document-provider.js';
 import { EndpointClientFactory } from '../client/endpoint-client-factory.js';
 import { createSpyObj } from '../../test/mocks.js';
 import { EndpointClient } from '../client/endpoint-client.js';
-import { AASIndex } from '../index/aas-index.js';
+import { AAS_INDEX, AASIndex } from '../index/aas-index.js';
+import { container } from 'tsyringe';
 
 describe('DocumentProvider', function () {
     let aasProvider: DocumentProvider;
     let index: Mocked<AASIndex>;
-    const clientFactory = createSpyObj<EndpointClientFactory>(['create', 'testAsync']);
-    const logger = createSpyObj<Logger>(['error', 'warning', 'info']);
+    let clientFactory: Mocked<EndpointClientFactory>;
+    let logger: Mocked<Logger>;
 
     beforeEach(function () {
+        clientFactory = createSpyObj<EndpointClientFactory>(['create', 'testAsync']);
         clientFactory.testAsync.mockReturnValue(new Promise<void>(resolve => resolve()));
-        index = createSpyObj<AASIndex>(['get', 'find', 'getEndpoint', 'getEndpoints', 'insert']);
-        aasProvider = new DocumentProvider(clientFactory, index, logger);
+        logger = createSpyObj<Logger>(['error', 'warning', 'info']);
+        index = createSpyObj<AASIndex>(['get', 'select', 'create', 'getEndpoint', 'getEndpoints', 'insert']);
+        index.create.mockResolvedValue(void 0);
+
+        container.clearInstances();
+        container.registerInstance(AAS_INDEX, index);
+        container.registerInstance(LOGGER, logger);
+        container.registerInstance(EndpointClientFactory, clientFactory);
+        container.registerSingleton(DocumentProvider);
+        aasProvider = container.resolve(DocumentProvider);
     });
 
     describe('getDocument', () => {
@@ -41,8 +51,7 @@ describe('DocumentProvider', function () {
                 endpoint: 'Samples',
                 address: 'file:///endpoints/samples/TestAAS.json',
                 assetId: 'TestAsset',
-                idShort: '',
-                timestamp: 0,
+                idShort: 'TestAAS',
             };
 
             content = {
@@ -73,18 +82,24 @@ describe('DocumentProvider', function () {
         });
 
         it('gets a document by AAS ID (contained in index)', async () => {
-            index.find.mockResolvedValue(document);
+            index.get.mockResolvedValue(document);
+            index.getEndpoint.mockResolvedValue({
+                name: 'Samples',
+                type: 'FileSystem',
+                url: '/a/b/c',
+            });
+
             client.getEnvironment.mockResolvedValue(content);
             client.getDocument.mockResolvedValue(document);
             await expect(aasProvider.getDocument('Samples', 'AssetAdministrationShell', 'TestAAS')).resolves.toEqual(
                 document,
             );
 
-            expect(index.find).toHaveBeenCalledWith('Samples', 'AssetAdministrationShell', 'TestAAS');
+            expect(index.get).toHaveBeenCalledWith('Samples', 'TestAAS', 'AssetAdministrationShell');
         });
 
         it('gets a document by Asset ID', async () => {
-            index.find.mockResolvedValue(undefined);
+            index.get.mockResolvedValue(undefined);
             client.getAllAssetAdministrationShellIdsByAssetLink.mockResolvedValue({
                 result: ['TestAAS'],
                 paging_metadata: { cursor: '' },
@@ -93,12 +108,12 @@ describe('DocumentProvider', function () {
             client.getEnvironment.mockResolvedValue(content);
             client.getDocument.mockResolvedValue(document);
             await expect(aasProvider.getDocument('Samples', 'Asset', 'TestAsset')).resolves.toEqual(document);
-            expect(index.find).toHaveBeenCalledWith('Samples', 'Asset', 'TestAsset');
+            expect(index.get).toHaveBeenCalledWith('Samples', 'TestAsset', 'Asset');
             expect(client.getAllAssetAdministrationShellIdsByAssetLink).toHaveBeenCalledWith('TestAsset');
         });
 
         it('throws an error if endpoint is undefined and document not contained in index', async () => {
-            index.find.mockResolvedValue(undefined);
+            index.get.mockResolvedValue(undefined);
             client.getAllAssetAdministrationShellIdsByAssetLink.mockResolvedValue({
                 result: [],
                 paging_metadata: { cursor: '' },

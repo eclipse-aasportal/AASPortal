@@ -37,7 +37,7 @@ describe('SensorMeasurementValue', () => {
             endpoint: 'Test',
             id: 'https://example.com/aas/sensor',
             idShort: 'SensorAAS',
-            timestamp: 0,
+            version: '1.0',
             content: environment,
         };
 

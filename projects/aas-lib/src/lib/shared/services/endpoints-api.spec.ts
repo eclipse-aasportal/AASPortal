@@ -99,7 +99,7 @@ describe('EndpointsApi', () => {
                 content: { assetAdministrationShells: [], submodels: [] },
                 address: 'http://localhost/aas',
                 idShort: 'Test',
-                timestamp: 0,
+                version: '1.0',
             };
 
             const encodedEndpoint = 'ZW5kcG9pbnQ3'; // encodeBase64Url('endpoint7')

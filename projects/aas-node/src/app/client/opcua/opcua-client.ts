@@ -141,8 +141,13 @@ export class OpcuaClient extends EndpointClient {
         for (const description of await this.browseAsync('ObjectsFolder')) {
             const nodeId = description.nodeId.toString();
             try {
-                const document = await this.getDocument(nodeId);
-                documents.push(document);
+                const env = await this.getEnvironment(nodeId);
+                const shell = env?.assetAdministrationShells?.at(0);
+                if (!shell) {
+                    throw new Error('No shell found.');
+                }
+
+                documents.push(this.toDocument(shell));
             } catch (error) {
                 noop(error);
             }

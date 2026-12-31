@@ -83,7 +83,7 @@ export class ApiClientV1 extends ApiClient {
         const result = await this.http.get<aasV2.AssetAdministrationShell[]>(this.resolve('shells'), this.auth);
 
         return {
-            result: result.map(shell => this.toDocument(shell)),
+            result: result.map(shell => this.toDocument(this.toAssetAdministration(shell))),
             paging_metadata: {},
         };
     }
@@ -272,24 +272,6 @@ export class ApiClientV1 extends ApiClient {
         }
 
         return submodels;
-    }
-
-    private toDocument(shell: aasV2.AssetAdministrationShell): AASDocument {
-        const document: AASDocument = {
-            address: shell.identification.id,
-            assetId: shell.asset.keys.at(0)?.value,
-            content: {
-                assetAdministrationShells: [this.toAssetAdministration(shell)],
-                submodels: [],
-                conceptDescriptions: [],
-            },
-            endpoint: this.endpoint.name,
-            id: shell.identification.id,
-            idShort: shell.idShort,
-            timestamp: Date.now(),
-        };
-
-        return document;
     }
 
     private toAssetAdministration(source: aasV2.AssetAdministrationShell): aas.AssetAdministrationShell {

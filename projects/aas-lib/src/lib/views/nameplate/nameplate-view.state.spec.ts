@@ -25,7 +25,7 @@ describe('NameplateViewState', () => {
         document = {
             address: '',
             idShort: 'DigitalNameplate',
-            timestamp: 0,
+            version: '1.0',
             id: 'https://admin-shell.io/idta/aas/DigitalNameplate/3/0',
             endpoint: 'Test',
             content: nameplate_3_0 as aas.Environment,

@@ -11,6 +11,7 @@ import { AasxDirectory } from '../client/fs/aasx-directory.js';
 import { EndpointScan } from './endpoint-scan.js';
 import { ConceptDescription, Submodel } from 'aas-core/dist/types/aas.js';
 import { thumbnailToObjectUrl } from '../utilities.js';
+import { AASDocumentRow } from '../index/aas-index.js';
 
 /**
  * Defines an automate to scan a directory for new, deleted or updated Asset Administration Shells.
@@ -31,8 +32,9 @@ export class DirectoryScan extends EndpointScan {
         await this.client.close();
     }
 
-    protected override getDocuments(cursor: string | undefined): Promise<PagedResult<AASDocument>> {
-        return this.client.getDocuments(cursor);
+    protected override async getDocuments(cursor: string | undefined): Promise<PagedResult<AASDocument>> {
+        const result = await this.client.getDocuments(cursor);
+        return { result: [], paging_metadata: result.paging_metadata };
     }
 
     protected override async getThumbnail(address: string): Promise<string | undefined> {

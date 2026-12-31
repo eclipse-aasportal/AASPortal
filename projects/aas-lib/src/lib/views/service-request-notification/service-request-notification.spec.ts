@@ -49,7 +49,7 @@ describe('ServiceRequestNotification', () => {
         document = {
             address: '',
             idShort: 'ServiceRequestNotificationAAS',
-            timestamp: 0,
+            version: '1.0',
             id: 'https://admin-shell.io/idta/aas/HierarchicalStructuresBoM/1/1',
             endpoint: 'Test',
             content: {

@@ -110,6 +110,13 @@ describe('EndpointsController', () => {
         expect(provider.addEndpoint).toHaveBeenCalled();
     });
 
+    it('POST: /api/v1/endpoints with invalid data should return 422', async () => {
+        const invalidEndpoint = { name: '1invalid', url: 'file:///assets/samples', type: 'FileSystem' };
+        provider.addEndpoint.mockRejectedValue(new Error('Invalid endpoint data.'));
+        const response = await request(app).post('/api/v1/endpoints').send(invalidEndpoint);
+        expect(response.statusCode).toBe(422);
+    });
+
     it('PUT: /api/v1/endpoints/{name}', async () => {
         const endpoint: AASEndpoint = {
             name: 'Samples',

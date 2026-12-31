@@ -105,7 +105,13 @@ export class AasxDirectory extends EndpointClient {
             }
 
             try {
-                result.push(await this.getDocument(file));
+                const env = await this.getEnvironment(file);
+                const shell = env?.assetAdministrationShells?.at(0);
+                if (!shell) {
+                    throw new Error('No shell found.');
+                }
+
+                result.push(await this.toDocument(shell));
             } catch (error) {
                 this.logger.warning(`Reading AAS document from file ${file} failed: ${convertToString(error)}`);
             }

@@ -7,22 +7,22 @@
  *****************************************************************************/
 
 import { beforeEach, describe, expect, it, Mocked } from 'vitest';
+import { WebSocket } from 'ws';
 import { ClientMonitoredItem } from 'node-opcua';
 import { Logger } from 'aas-package';
 
 import { OpcuaSocketItem } from './opcua-socket-item.js';
-import { SocketClient } from '../socket-client.js';
 import { createSpyObj } from '../../../test/mocks.js';
 
 describe('OpcuaSocketItem', () => {
     let item: OpcuaSocketItem;
     let logger: Mocked<Logger>;
-    let client: Mocked<SocketClient>;
+    let socket: Mocked<WebSocket>;
 
     beforeEach(() => {
         logger = createSpyObj<Logger>(['error', 'warning', 'info']);
-        client = createSpyObj<SocketClient>([]);
-        item = new OpcuaSocketItem(logger, client, { nodeId: '', valueType: 'xs:integer' });
+        socket = createSpyObj<WebSocket>([]);
+        item = new OpcuaSocketItem(logger, socket, { nodeId: '', valueType: 'xs:integer' });
     });
 
     it('should be created', () => {

@@ -60,7 +60,7 @@ describe('CustomerFeedbackView', () => {
         document = {
             address: '',
             idShort: 'CustomerFeedbackAAS',
-            timestamp: 0,
+            version: '1.0',
             id: 'http://localhost/aas',
             endpoint: 'endpoint',
             content: {

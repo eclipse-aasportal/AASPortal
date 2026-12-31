@@ -33,10 +33,18 @@ import {
     FilterExpressionParser,
 } from 'aas-core';
 
-import { AASDocumentUpdate, AASIndex, toAbbreviation, toDocumentId } from './aas-index.js';
 import { ERRORS } from '../errors.js';
 import { Variable } from '../variable.js';
 import { getWhereClause } from './get-where-clause.js';
+import {
+    AASDocumentColumn,
+    AASDocumentRow,
+    AASDocumentUpdate,
+    AASIndex,
+    getSubmodelsColumnValue,
+    toAbbreviation,
+    toDocumentId,
+} from './aas-index.js';
 
 const LIMIT = 100;
 const getCountAll = 'SELECT COUNT(*) FROM documents';
@@ -55,7 +63,7 @@ const getEndpointDocumentAASSql = 'SELECT * FROM documents WHERE endpoint = ? AN
 const getEndpointDocumentAssetSql = 'SELECT * FROM documents WHERE endpoint = ? AND assetId = ?';
 const selectDocumentUuidSql = 'SELECT uuid FROM documents WHERE endpoint = ? AND id = ?';
 const insertDocumentSql =
-    'INSERT INTO documents (uuid, address, endpoint, id, idShort, assetId, thumbnail, timestamp) VALUES (?, ?, ?, ?, ?, ?, ?, ?)';
+    'INSERT INTO documents (uuid, address, endpoint, id, idShort, assetId, thumbnail, version, submodels) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)';
 const deleteDocumentSql = 'DELETE FROM documents WHERE uuid = ?';
 const deleteElementsSql = 'DELETE FROM elements WHERE uuid = ?';
 const insertElementSql =
@@ -91,7 +99,8 @@ CREATE TABLE IF NOT EXISTS documents (
     idShort TEXT NOT NULL, 
     assetId TEXT,
     thumbnail TEXT, 
-    timestamp INTEGER NOT NULL,
+    version TEXT,
+    submodels TEXT,
     UNIQUE (endpoint, id)
 );
 
@@ -245,6 +254,7 @@ export class SqliteIndex implements AASIndex {
         await db.transaction(async client => {
             await client.run(deleteEndpointSql, [endpoint]);
         });
+
         return true;
     }
 
@@ -269,14 +279,14 @@ export class SqliteIndex implements AASIndex {
         endpoint: string,
         cursor: string | undefined,
         limit: number = LIMIT,
-    ): Promise<PagedResult<AASDocument>> {
+    ): Promise<PagedResult<AASDocumentRow>> {
         const sql = cursor
             ? 'SELECT * FROM documents WHERE endpoint = ? AND id >= ? ORDER BY id LIMIT ?'
             : 'SELECT * FROM documents WHERE endpoint = ? ORDER BY id LIMIT ?';
         const params: SqlParam[] = cursor ? [endpoint, cursor, limit + 1] : [endpoint, limit + 1];
         const db = await this.db;
         const values = await db.all(sql, params);
-        const documents = values.map(value => this.toDocument(value));
+        const documents = values.map(value => this.toDocumentRow(value));
         return {
             result: documents.slice(0, limit),
             paging_metadata: {
@@ -296,26 +306,41 @@ export class SqliteIndex implements AASIndex {
             const uuid = String(value.uuid);
             const params: SqlParam[] = [];
             const items: string[] = [];
-            if (document.address) {
+            if (document.address !== undefined) {
                 items.push('address = ?');
                 params.push(document.address);
-            } else if (document.assetId) {
+            }
+
+            if (document.assetId !== undefined) {
                 items.push('assetId = ?');
                 params.push(document.assetId);
-            } else if (document.idShort) {
+            }
+
+            if (document.idShort !== undefined) {
                 items.push('idShort = ?');
                 params.push(document.idShort);
-            } else if (document.timestamp) {
-                items.push('timestamp = ?');
-                params.push(document.timestamp);
-            } else if (document.thumbnail) {
+            }
+
+            if (document.version !== undefined) {
+                items.push('version = ?');
+                params.push(document.version);
+            }
+
+            if (document.thumbnail !== undefined) {
                 items.push('thumbnail = ?');
                 params.push(document.thumbnail);
             }
 
-            const sql = 'UPDATE documents SET ' + items.join(', ') + ' WHERE uuid = ?';
-            params.push(uuid);
-            await client.run(sql, params);
+            if (document.submodels) {
+                items.push('submodels = ?');
+                params.push(JSON.stringify(document.submodels));
+            }
+
+            if (items.length > 0) {
+                const sql = 'UPDATE documents SET ' + items.join(', ') + ' WHERE uuid = ?';
+                params.push(uuid);
+                await client.run(sql, params);
+            }
 
             if (document.content?.submodels) {
                 await client.run(deleteElementsSql, [uuid]);
@@ -336,7 +361,8 @@ export class SqliteIndex implements AASIndex {
                 document.idShort,
                 document.assetId ?? null,
                 document.thumbnail ?? null,
-                document.timestamp,
+                document.version ?? null,
+                getSubmodelsColumnValue(document),
             ]);
 
             if (document.content) {
@@ -345,29 +371,57 @@ export class SqliteIndex implements AASIndex {
         });
     }
 
-    public async find(
+    public async get(
         endpoint: string | undefined,
-        modelType: 'AssetAdministrationShell' | 'Asset',
         id: string,
-    ): Promise<AASDocument | undefined> {
+        modelType: 'AssetAdministrationShell' | 'Asset' = 'AssetAdministrationShell',
+    ): Promise<AASDocumentRow | undefined> {
         const db = await this.db;
         const document = endpoint
             ? await this.selectEndpointDocument(db, endpoint, modelType, id)
             : await this.selectDocument(db, modelType, id);
-        return document ? this.toDocument(document) : undefined;
+
+        return document ? this.toDocumentRow(document) : undefined;
     }
 
-    public async get(
-        endpoint: string | undefined,
-        modelType: 'AssetAdministrationShell' | 'Asset',
+    public async select(
+        endpoint: string,
         id: string,
-    ): Promise<AASDocument> {
-        const document = await this.find(endpoint, modelType, id);
-        if (!document) {
-            throw new ApplicationError(ERRORS.AAS_NOT_FOUND, { modelType, id }, 404);
+        ...columns: AASDocumentColumn[]
+    ): Promise<Partial<AASDocumentRow>> {
+        const sql = `SELECT ${columns.join(', ')} FROM documents WHERE endpoint = ? AND id = ?`;
+        const db = await this.db;
+        const record = await db.get(sql, [endpoint, id]);
+        const row: Partial<AASDocumentRow> = {};
+        if (!record) {
+            return row;
         }
 
-        return document;
+        if (record.address) {
+            row.address = String(record.address);
+        }
+
+        if (record.idShort) {
+            row.idShort = String(record.idShort);
+        }
+
+        if (record.assetId) {
+            row.assetId = String(record.assetId);
+        }
+
+        if (record.thumbnail) {
+            row.thumbnail = String(record.thumbnail);
+        }
+
+        if (record.version) {
+            row.version = String(record.version);
+        }
+
+        if (record.submodels) {
+            row.submodels = JSON.parse(String(record.submodels)) as Record<string, string | null>;
+        }
+
+        return row;
     }
 
     public async delete(endpoint: string, id: string): Promise<boolean> {
@@ -812,7 +866,6 @@ export class SqliteIndex implements AASIndex {
             endpoint: String(value.endpoint),
             id: String(value.id),
             idShort: String(value.idShort),
-            timestamp: Number(value.timestamp),
             content: null,
         };
 
@@ -824,6 +877,38 @@ export class SqliteIndex implements AASIndex {
             document.thumbnail = value.thumbnail === null ? null : String(value.thumbnail);
         }
 
+        if (value.version) {
+            document.version = String(value.version);
+        }
+
         return document;
+    }
+
+    private toDocumentRow(value: Record<string, unknown>): AASDocumentRow {
+        const record: AASDocumentRow = {
+            address: String(value.address),
+            endpoint: String(value.endpoint),
+            id: String(value.id),
+            idShort: String(value.idShort),
+            content: null,
+        };
+
+        if (value.assetId) {
+            record.assetId = String(value.assetId);
+        }
+
+        if (value.thumbnail !== '') {
+            record.thumbnail = value.thumbnail === null ? null : String(value.thumbnail);
+        }
+
+        if (value.version) {
+            record.version = String(value.version);
+        }
+
+        if (value.submodels) {
+            record.submodels = JSON.parse(String(value.submodels)) as Record<string, string | null>;
+        }
+
+        return record;
     }
 }

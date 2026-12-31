@@ -2960,7 +2960,6 @@ export const sampleDocument: AASDocument = {
     endpoint: 'Samples',
     address: "ExampleMotor.aasx",
     content: content as aas.Environment,
-    timestamp: 0,
 };
 
 export const aasNoTechnicalData: AASDocument = {
@@ -2970,7 +2969,6 @@ export const aasNoTechnicalData: AASDocument = {
     endpoint: 'Samples',
     address: "ExampleMotor.aasx",
     content: sampleNoTechnicalData as aas.Environment,
-    timestamp: 0,
 };
 
 export const submodelTechnicalData: aas.Submodel = technicalData as aas.Submodel;

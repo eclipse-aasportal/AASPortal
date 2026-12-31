@@ -25,7 +25,7 @@ describe('ContactInformation', () => {
         document = {
             address: '',
             idShort: 'ContactInformationAAS',
-            timestamp: 0,
+            version: '1.0',
             id: 'https://admin-shell.io/idta/aas/ContactInformation/1/0',
             endpoint: 'Test',
             content: contactInformation as aas.Environment,

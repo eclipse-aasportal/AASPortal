@@ -251,7 +251,7 @@ export class ApiClientV3 extends ApiClient {
 
     public override async invoke(operation: aas.Operation): Promise<aas.Operation> {
         if (!operation.path) {
-            throw new Error('Invalid argument ""operation.');
+            throw new Error('Invalid argument "operation".');
         }
 
         const smId = encodeBase64Url(operation.path.id);
@@ -331,21 +331,6 @@ export class ApiClientV3 extends ApiClient {
             this.resolve(`concept-descriptions/${encodeBase64Url(id)}`),
             this.auth,
         );
-    }
-
-    private toDocument(shell: aas.AssetAdministrationShell): AASDocument {
-        const document: AASDocument = {
-            address: shell.id,
-            assetId: shell.assetInformation.globalAssetId,
-            content: { assetAdministrationShells: [shell] },
-            endpoint: this.endpoint.name,
-            id: shell.id,
-            idShort: shell.idShort,
-            timestamp: Date.now(),
-            thumbnail: null,
-        };
-
-        return document;
     }
 
     private async getShellSubmodels(shell: aas.AssetAdministrationShell): Promise<aas.Submodel[]> {

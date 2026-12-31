@@ -31,20 +31,25 @@ describe('SqliteIndex', () => {
             db.exec(sql);
             return null;
         });
+
         client.get.mockImplementation(
             async (sql, params = []) =>
                 db.prepare(sql).get(...params.map(param => (typeof param === 'boolean' ? Number(param) : param))) ??
                 null,
         );
+
         client.all.mockImplementation(async (sql, params = []) =>
             db.prepare(sql).all(...params.map(param => (typeof param === 'boolean' ? Number(param) : param))),
         );
+
         client.run.mockImplementation(async (sql, params = []) => {
             const result = db
                 .prepare(sql)
                 .run(...params.map(param => (typeof param === 'boolean' ? Number(param) : param)));
+
             return { changes: Number(result.changes), lastInsertRowid: String(result.lastInsertRowid) };
         });
+
         client.transaction.mockImplementation(async fn => fn(client));
         connectionProvider = createSpyObj<SqliteClientProvider>(['getClient']);
         connectionProvider.getClient.mockResolvedValue(client);
@@ -71,8 +76,6 @@ describe('SqliteIndex', () => {
             id: `aas-${index}`,
             idShort: `AAS ${index}`,
             assetId: `asset-${index}`,
-            thumbnail: null,
-            timestamp: index,
             content: null,
         };
     }
@@ -146,7 +149,7 @@ describe('SqliteIndex', () => {
         await index.insert(createDocument());
 
         await expect(index.delete('Endpoint 1', 'aas-1')).resolves.toBe(true);
-        await expect(index.find('Endpoint 1', 'AssetAdministrationShell', 'aas-1')).resolves.toBeUndefined();
+        await expect(index.get('Endpoint 1', 'aas-1')).resolves.toBeUndefined();
         await expect(index.delete('Endpoint 1', 'aas-1')).resolves.toBe(false);
     });
 
@@ -172,14 +175,48 @@ describe('SqliteIndex', () => {
         await expect(index.insert(document)).resolves.toBeUndefined();
     });
 
-    it('updates the indexed asset identifier', async () => {
-        await insertEndpoints('Endpoint 1');
-        const doc = createDocument(1);
-        await index.insert(doc);
-        await index.update(doc.endpoint, doc.id, { assetId: 'asset-2' });
+    describe('update', () => {
+        it('updates the indexed asset identifier', async () => {
+            await insertEndpoints('Endpoint 1');
+            const doc = createDocument(1);
+            await index.insert(doc);
+            await index.update(doc.endpoint, doc.id, { assetId: 'asset-2' });
 
-        await expect(index.find('Endpoint 1', 'Asset', 'asset-1')).resolves.toBeUndefined();
-        await expect(index.find('Endpoint 1', 'Asset', 'asset-2')).resolves.toMatchObject({ id: 'aas-1' });
+            await expect(index.get('Endpoint 1', 'asset-1', 'Asset')).resolves.toBeUndefined();
+            await expect(index.get('Endpoint 1', 'asset-2', 'Asset')).resolves.toMatchObject({ id: 'aas-1' });
+            expect(client.run).toHaveBeenCalledWith('UPDATE documents SET assetId = ? WHERE uuid = ?', [
+                'asset-2',
+                expect.any(String),
+            ]);
+        });
+
+        it('updates empty strings and clears nullable fields', async () => {
+            await insertEndpoints('Endpoint 1');
+            const doc = { ...createDocument(1), thumbnail: 'thumbnail-url', version: '1.0' };
+            await index.insert(doc);
+
+            await index.update(doc.endpoint, doc.id, {
+                address: '',
+                assetId: '',
+                idShort: '',
+                version: '',
+                thumbnail: null,
+            });
+
+            expect(
+                db
+                    .prepare(
+                        'SELECT address, assetId, idShort, version, thumbnail FROM documents WHERE endpoint = ? AND id = ?',
+                    )
+                    .get('Endpoint 1', 'aas-1'),
+            ).toEqual({
+                address: '',
+                assetId: '',
+                idShort: '',
+                version: '',
+                thumbnail: null,
+            });
+        });
     });
 
     it('gets stored submodel concept-description identifiers', async () => {
@@ -280,6 +317,19 @@ describe('SqliteIndex', () => {
             expect(page1.documents.map(item => item.id)).toEqual(['aas-8', 'aas-9']);
             expect(page2.documents.map(item => item.id)).toEqual(['aas-6', 'aas-7']);
             expect(page3.documents.map(item => item.id)).toEqual(['aas-10']);
+        });
+    });
+
+    describe('select', () => {
+        it('returns selected columns of a document', async () => {
+            await insertEndpoints('Endpoint 1');
+            await index.insert(createDocument(1, 'Endpoint 1'));
+
+            const result = await index.select('Endpoint 1', 'aas-1', 'assetId', 'idShort');
+            expect(result).toEqual({
+                assetId: 'asset-1',
+                idShort: 'AAS 1',
+            });
         });
     });
 });

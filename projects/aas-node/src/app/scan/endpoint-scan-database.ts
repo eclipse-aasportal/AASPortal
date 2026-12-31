@@ -9,15 +9,23 @@
 import { DatabaseSync, StatementSync } from 'node:sqlite';
 import { aas } from 'aas-core';
 
+export const UNCHANGED = 0;
+export const UPDATED = 1;
+export const ADDED = 2;
+
+export type ShellState = typeof UNCHANGED | typeof UPDATED | typeof ADDED;
+
 const initScanDatabase = `
 CREATE TABLE IF NOT EXISTS shells (
     id TEXT PRIMARY KEY,
-    changed INTEGER NOT NULL
+    state INTEGER NOT NULL,
+    cleared INTEGER NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS submodels (
-    submodelId TEXT NOT NULL,
-    shellId TEXT NOT NULL
+    submodelId TEXT PRIMARY KEY,
+    version TEXT,
+    shellIds TEXT NOT NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_submodels_submodelId ON submodels (submodelId);
@@ -35,10 +43,12 @@ export class EndpointScanDatabase {
     private readonly deleteSubmodelsSql: StatementSync;
     private readonly deleteConceptDescriptionsSql: StatementSync;
     private readonly insertSubmodelSql: StatementSync;
+    private readonly updateSubmodelSql: StatementSync;
     private readonly insertConceptDescriptionSql: StatementSync;
-    private readonly upsertShellSql: StatementSync;
+    private readonly insertShellSql: StatementSync;
+    private readonly updateShellSql: StatementSync;
     private readonly selectShellSql: StatementSync;
-    private readonly selectSubmodelShellsSql: StatementSync;
+    private readonly selectSubmodelSql: StatementSync;
     private readonly selectConceptDescriptionSql: StatementSync;
 
     public constructor(file?: string) {
@@ -47,14 +57,20 @@ export class EndpointScanDatabase {
         this.deleteShellsSql = this.db.prepare('DELETE FROM shells');
         this.deleteSubmodelsSql = this.db.prepare('DELETE FROM submodels');
         this.deleteConceptDescriptionsSql = this.db.prepare('DELETE FROM conceptDescriptions');
-        this.insertSubmodelSql = this.db.prepare('INSERT INTO submodels (submodelId, shellId) VALUES (?, ?)');
-        this.insertConceptDescriptionSql = this.db.prepare('INSERT INTO conceptDescriptions (id) VALUES (?)');
-        this.upsertShellSql = this.db.prepare(
-            'INSERT INTO shells (id, changed) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET changed = excluded.changed',
+        this.selectSubmodelSql = this.db.prepare('SELECT version, shellIds FROM submodels WHERE submodelId = ?');
+        this.updateSubmodelSql = this.db.prepare('UPDATE submodels SET shellIds = ? WHERE submodelId = ?');
+        this.insertSubmodelSql = this.db.prepare(
+            'INSERT INTO submodels (submodelId, shellIds, version) VALUES (?, ?, ?)',
         );
 
-        this.selectShellSql = this.db.prepare('SELECT changed FROM shells WHERE id = ?');
-        this.selectSubmodelShellsSql = this.db.prepare('SELECT shellId FROM submodels WHERE submodelId = ?');
+        this.insertShellSql = this.db.prepare(
+            'INSERT INTO shells (id, state, cleared) VALUES (?, ?, 0) ON CONFLICT(id) DO UPDATE SET state = excluded.state, cleared = 0',
+        );
+
+        this.selectShellSql = this.db.prepare('SELECT state, cleared FROM shells WHERE id = ?');
+        this.updateShellSql = this.db.prepare('UPDATE shells SET cleared = ?, state = ? WHERE id = ?');
+
+        this.insertConceptDescriptionSql = this.db.prepare('INSERT INTO conceptDescriptions (id) VALUES (?)');
         this.selectConceptDescriptionSql = this.db.prepare('SELECT id FROM conceptDescriptions WHERE id = ?');
     }
 
@@ -77,12 +93,26 @@ export class EndpointScanDatabase {
         }
     }
 
-    public registerSubmodels(submodelRefs: aas.Reference[], shellId: string): void {
-        for (const submodelRef of submodelRefs) {
-            const submodelId = submodelRef.keys.at(0)?.value;
-            if (submodelId) {
-                this.insertSubmodelSql.run(submodelId, shellId);
+    public registerSubmodels(submodels: Record<string, string | null>, shellId: string): void {
+        this.db.exec('BEGIN');
+        try {
+            for (const id in submodels) {
+                const result = this.selectSubmodelSql.get(id);
+                const version = submodels[id];
+                if (result) {
+                    const shellIds: string[] = result.shellIds ? JSON.parse(String(result.shellIds)) : [];
+                    if (!shellIds.includes(shellId)) {
+                        this.updateSubmodelSql.run(JSON.stringify([...shellIds, shellId]), id);
+                    }
+                } else {
+                    this.insertSubmodelSql.run(id, JSON.stringify([shellId]), version);
+                }
             }
+
+            this.db.exec('COMMIT');
+        } catch (error) {
+            this.db.exec('ROLLBACK');
+            throw error;
         }
     }
 
@@ -90,21 +120,41 @@ export class EndpointScanDatabase {
         this.insertConceptDescriptionSql.run(conceptDescription.id);
     }
 
-    public setShellChanged(shellId: string, changed: boolean): void {
-        this.upsertShellSql.run(shellId, changed ? 1 : 0);
+    public registerShell(shellId: string, state: ShellState): void {
+        this.insertShellSql.run(shellId, state);
     }
 
     public hasShell(shellId: string): boolean {
         return this.selectShellSql.get(shellId) !== undefined;
     }
 
-    public isShellChanged(shellId: string): boolean {
+    public getShell(shellId: string): { state: ShellState; cleared: boolean } | undefined {
         const value = this.selectShellSql.get(shellId);
-        return value !== undefined && Number(value.changed) !== 0;
+        if (!value) {
+            return undefined;
+        }
+
+        return { state: Number(value.state) as ShellState, cleared: Number(value.cleared) !== 0 };
     }
 
-    public getSubmodelShellIds(submodelId: string): string[] {
-        return this.selectSubmodelShellsSql.all(submodelId).map(value => String(value.shellId));
+    public setShellIndexCleared(shellId: string): void {
+        this.updateShellSql.run(1, UNCHANGED, shellId);
+    }
+
+    public isShellIndexCleared(shellId: string): boolean {
+        return this.getShell(shellId)?.cleared ?? false;
+    }
+
+    public getSubmodel(submodelId: string): { shellIds: string[]; version: string | null } | undefined {
+        const result = this.selectSubmodelSql.get(submodelId);
+        if (!result) {
+            return undefined;
+        }
+
+        return {
+            shellIds: JSON.parse(String(result.shellIds)),
+            version: result.version ? String(result.version) : null,
+        };
     }
 
     public hasConceptDescription(conceptDescriptionId: string): boolean {

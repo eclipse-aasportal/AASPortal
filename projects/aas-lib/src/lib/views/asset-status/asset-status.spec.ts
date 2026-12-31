@@ -51,7 +51,7 @@ describe('ServiceRequestNotification', () => {
         document = {
             address: '',
             idShort: 'Kannegiesser_XFM',
-            timestamp: 0,
+            version: '1.0',
             id: 'https://www.smartfactory-owl.de/kannegiesser/xfm',
             endpoint: 'Test',
             content: asset_status as aas.Environment,

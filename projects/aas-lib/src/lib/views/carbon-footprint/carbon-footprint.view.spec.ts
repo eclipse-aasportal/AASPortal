@@ -61,7 +61,7 @@ describe('CarbonFootprintView', () => {
         document = {
             address: '',
             idShort: 'CarbonFootprint',
-            timestamp: 0,
+            version: '1.0',
             id: 'https://admin-shell.io/idta/aas/CarbonFootprint/0/9',
             endpoint: 'Test',
             content: carbon_footprint_0_9 as aas.Environment,

@@ -69,7 +69,7 @@ describe('DocumentBrowserView', () => {
         document = {
             address: '',
             idShort: 'ExampleMotor',
-            timestamp: 0,
+            version: '1.0',
             id: 'http://customer.com/aas/9175_7013_7091_9168',
             endpoint: 'endpoint',
             content: content as aas.Environment,
